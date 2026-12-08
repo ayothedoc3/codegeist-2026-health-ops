@@ -1,0 +1,19 @@
+{
+  "name": "codegeist-2026-health-ops",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Health Ops: a Forge app for healthcare quality and patient-safety teams to review clinical incidents in Jira, with a Rovo agent, skill and MCP tools (Atlassian Codegeist 2026).",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "author": "Ayokunle Ademola-John (Ayothedoc)",
+  "license": "MIT",
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/bridge": "^7.5.0",
+    "@forge/react": "^12.6.1",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.3.1"
+  }
+}

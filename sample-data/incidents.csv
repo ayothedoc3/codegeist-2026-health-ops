@@ -1,0 +1,7 @@
+Summary,Labels,Priority,Description
+Medication given at wrong time on Ward B,clinical-incident medication,High,"Synthetic demo data. Oral medication administered two hours late during shift handover."
+Patient fall near bed on Ward B,clinical-incident falls,Medium,"Synthetic demo data. Patient slipped while getting out of bed; no injury recorded."
+Duplicate medication dose recorded,clinical-incident medication,High,"Synthetic demo data. Same dose charted twice by two staff members."
+Discharge summary missing allergy information,clinical-incident documentation,Medium,"Synthetic demo data. Allergy section left blank on discharge summary."
+Medication label mismatch in treatment room,clinical-incident medication,Highest,"Synthetic demo data. Label on prepared syringe did not match prescription; caught before administration."
+Hand hygiene audit below target,clinical-incident infection-control,Low,"Synthetic demo data. Monthly audit showed compliance below target."

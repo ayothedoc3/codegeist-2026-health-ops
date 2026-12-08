@@ -1,0 +1,131 @@
+# Codegeist 2026 - Health Ops (Ayothedoc)
+# After `forge register`, Forge writes your app id into app.id below.
+modules:
+  jira:globalPage:
+    - key: health-ops-dashboard
+      title: Health Ops - Clinical Incident Dashboard
+      resource: frontend
+      render: native
+      resolver:
+        function: resolver
+
+  function:
+    - key: resolver
+      handler: resolvers/index.handler
+    - key: get-clinical-incidents-fn
+      handler: actions/incidents.getClinicalIncidents
+    - key: get-incident-patterns-fn
+      handler: actions/incidents.getIncidentPatterns
+    - key: get-incident-details-fn
+      handler: actions/incidents.getIncidentDetails
+
+  # Rovo actions = executable tools the agent (and MCP clients) can call
+  action:
+    - key: get-clinical-incidents
+      name: Get clinical incidents
+      function: get-clinical-incidents-fn
+      actionVerb: GET
+      description: >
+        Retrieve clinical / patient-safety incident issues from Jira, optionally filtered by a
+        number of days back. Returns key, summary, status, priority, labels and created date.
+      inputs:
+        days:
+          title: Days back
+          type: integer
+          required: false
+          description: Only include incidents created in the last N days (default 30).
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Restrict to one Jira project key, e.g. PSI.
+    - key: get-incident-patterns
+      name: Get incident patterns
+      function: get-incident-patterns-fn
+      actionVerb: GET
+      description: >
+        Aggregate clinical incidents by category label, priority and status to surface recurring
+        patterns (for example repeated medication errors on one ward).
+      inputs:
+        days:
+          title: Days back
+          type: integer
+          required: false
+          description: Window in days to analyse (default 30).
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Restrict to one Jira project key.
+    - key: get-incident-details
+      name: Get incident details
+      function: get-incident-details-fn
+      actionVerb: GET
+      description: Retrieve the full details (description, status, labels, comments summary) of one incident issue.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the incident, e.g. PSI-12.
+
+  # Bonus prize: Best Agents (Rovo / assignable agents)
+  rovo:agent:
+    - key: health-ops-agent
+      name: Clinical Incident Reviewer
+      description: >
+        Helps healthcare quality and patient-safety teams review clinical incidents in Jira,
+        summarise them, and spot recurring patterns for quality improvement.
+      prompt: resource:agent-prompts;clinical-incident-reviewer.txt
+      conversationStarters:
+        - Summarise clinical incidents from the last 30 days
+        - Are there recurring incident patterns we should investigate?
+        - Which high-priority incidents are still open?
+      actions:
+        - get-clinical-incidents
+        - get-incident-patterns
+        - get-incident-details
+      skills:
+        - clinical-incident-review
+
+  # Bonus prize: Best Agents (reusable skills)
+  rovo:skill:
+    - key: clinical-incident-review
+      source:
+        dir: skills/clinical-incident-review
+      dependencies:
+        tools:
+          - get-clinical-incidents
+          - get-incident-patterns
+          - get-incident-details
+
+  # Bonus prize: Best app with Atlassian MCP
+  rovo:mcp:
+    - key: health-ops-mcp
+      name: Health Ops MCP
+      tools:
+        - get-clinical-incidents
+        - get-incident-patterns
+        - get-incident-details
+
+resources:
+  - key: frontend
+    path: src/frontend/index.jsx
+  - key: agent-prompts
+    path: resources/prompts
+
+permissions:
+  scopes:
+    - read:jira-work
+
+app:
+  runtime:
+    name: nodejs26.x
+  # Required from 5 Jan 2027 for apps with rovo:skill / rovo:mcp.
+  rovo:
+    tag: hops
+    description: Review clinical incidents in Jira and flag patient-safety patterns
+    keywords:
+      - clinical-incidents
+      - patient-safety
+      - quality

@@ -127,7 +127,7 @@ Video: `[paste the public YouTube URL, under 5 minutes]`
 5. Click **Draft QI action**. Read the title, description, and keys. Click **Create QI action**. Click it again and open the existing issue instead.
 6. Open one sample incident. The panel names that issue and lists related keys on the left.
 7. In Rovo Chat, ask the Clinical Incident Reviewer: "Walk me through a root-cause review of the medication pattern." Confirm the factors and the actions before it writes a comment.
-8. On the desk, enter a Confluence space key and click **Create safety report**. Open the page.
+8. On the desk, confirm the Confluence space (QS when it exists, otherwise the first space you can view) and click **Create safety report**. Open the page.
 9. On a Confluence page, insert the **Safety huddle brief** macro.
 
 Full click path: `PLAN/DEPLOY.md` in the repo. Demo narration: `SUBMISSION/DEMO_SCRIPT.md`.

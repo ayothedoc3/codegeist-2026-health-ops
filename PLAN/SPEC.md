@@ -321,7 +321,7 @@ Required path (milestone M7):
 
 1. Account id from the Forge invocation context, the same source the seeder uses.
 2. User ARI: `ari:cloud:identity::user/{accountId}`.
-3. Curated query `atlassianUserAssignedJiraWorkItems(userId, first: 25)` via `api.asUser().requestTeamworkGraph`. Request `id`, `title` or `key` as the schema allows, and `status.name`.
+3. Curated query `atlassianUserAssignedJiraWorkItems(userId, first: 25)` via `api.asUser().requestTeamworkGraph`. Request `id`, `key`, `summary`, and `status.name`. `JiraWorkItem` has no `title` field. A live call on 13 Dec 2026 failed with `FieldUndefined@[atlassianUserAssignedJiraWorkItems/edges/node/title]`. The curated-query example that still selects `title` is stale. Object fields: [Jira work item](https://developer.atlassian.com/platform/teamwork-graph/api-reference/object-types/JiraWorkItem/).
 4. Intersect the result with the clinical-incident keys already loaded for the desk.
 5. Show "Assigned to you in Teamwork Graph" with the overlap count and the keys.
 

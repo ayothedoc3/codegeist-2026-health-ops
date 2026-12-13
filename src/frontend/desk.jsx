@@ -9,6 +9,7 @@ import {
   Label,
   Lozenge,
   SectionMessage,
+  Select,
   Spinner,
   Stack,
   Text,
@@ -30,6 +31,9 @@ const Desk = () => {
   const [banner, setBanner] = useState(null);
   const [seeding, setSeeding] = useState(false);
   const [spaceKey, setSpaceKey] = useState('');
+  const [spaces, setSpaces] = useState([]);
+  const [spacesError, setSpacesError] = useState('');
+  const [spacesLoading, setSpacesLoading] = useState(true);
   const [reporting, setReporting] = useState(false);
   const [report, setReport] = useState(null);
 
@@ -59,6 +63,31 @@ const Desk = () => {
   useEffect(() => {
     load(30, '');
   }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setSpacesLoading(true);
+      try {
+        const result = await invoke('listSpaces');
+        if (cancelled) return;
+        if (!result?.ok) {
+          setSpacesError(result?.error || 'Could not list Confluence spaces.');
+          return;
+        }
+        const nextSpaces = result.spaces || [];
+        setSpaces(nextSpaces);
+        setSpaceKey((current) => current || result.defaultKey || nextSpaces[0]?.key || '');
+      } catch (error) {
+        if (!cancelled) setSpacesError(error?.message || 'Could not list Confluence spaces.');
+      } finally {
+        if (!cancelled) setSpacesLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const changeDays = (next) => {
     setDays(next);
@@ -100,7 +129,13 @@ const Desk = () => {
 
   const publishReport = async (allowAnother) => {
     if (!spaceKey.trim()) {
-      setBanner({ appearance: 'warning', title: 'Space key needed', text: 'Enter a Confluence space key such as QS.' });
+      setBanner({
+        appearance: 'warning',
+        title: 'Space key needed',
+        text: spaces.length
+          ? 'Choose a Confluence space you can view.'
+          : 'No Confluence space was found. Create a space, or type a space key you can view.',
+      });
       return;
     }
     setReporting(true);
@@ -269,6 +304,9 @@ const Desk = () => {
           <ReportSection
             spaceKey={spaceKey}
             setSpaceKey={setSpaceKey}
+            spaces={spaces}
+            spacesError={spacesError}
+            spacesLoading={spacesLoading}
             reporting={reporting}
             report={report}
             onCreate={publishReport}
@@ -294,15 +332,67 @@ function QiList({ actions }) {
   );
 }
 
-function ReportSection({ spaceKey, setSpaceKey, reporting, report, onCreate }) {
+function spaceKeyFromSelect(option) {
+  if (!option) return '';
+  if (typeof option === 'string') return option.toUpperCase();
+  if (typeof option.value === 'string') return option.value.toUpperCase();
+  return fieldValue(option).toUpperCase();
+}
+
+function ReportSection({ spaceKey, setSpaceKey, spaces, spacesError, spacesLoading, reporting, report, onCreate }) {
+  const options = (spaces || []).map((space) => ({
+    label: space.name ? `${space.key} · ${space.name}` : space.key,
+    value: space.key,
+  }));
+  const selected = options.find((option) => option.value === spaceKey) || null;
+  const hasPreferred = options.some((option) => option.value === 'QS');
+  const known = options.length === 0 || !spaceKey || Boolean(selected);
   return (
     <Stack space="space.100" alignInline="start">
       <Heading size="medium">Safety report</Heading>
       <Text>Creates a Confluence page with the period summary, patterns, high-priority items, the trend table, and open QI actions.</Text>
-      <Label labelFor="space-key">Confluence space key</Label>
-      <Textfield id="space-key" value={spaceKey} placeholder="QS" onChange={(event) => setSpaceKey(fieldValue(event).toUpperCase())} />
-      <HelperMessage>One click creates the page in this space, as you.</HelperMessage>
-      <Button appearance="primary" isDisabled={reporting} onClick={() => onCreate(false)}>
+      <Label labelFor="space-key">Confluence space</Label>
+      {spacesLoading && <Spinner size="small" label="Loading spaces" />}
+      {spacesError && (
+        <SectionMessage appearance="warning" title="Could not list Confluence spaces">
+          <Text>{spacesError} Type a space key you can view.</Text>
+        </SectionMessage>
+      )}
+      {!spacesLoading && !spacesError && options.length === 0 && (
+        <SectionMessage appearance="warning" title="No Confluence space found">
+          <Text>No current space was returned for your account. Create a space in Confluence, then refresh this page.</Text>
+        </SectionMessage>
+      )}
+      {options.length > 0 ? (
+        <Select
+          inputId="space-key"
+          options={options}
+          value={selected}
+          placeholder="Choose a space"
+          onChange={(option) => setSpaceKey(spaceKeyFromSelect(option))}
+        />
+      ) : (
+        !spacesLoading && (
+          <Textfield
+            id="space-key"
+            value={spaceKey}
+            placeholder="Space key"
+            onChange={(event) => setSpaceKey(fieldValue(event).toUpperCase())}
+          />
+        )
+      )}
+      {!spacesLoading && spaceKey && !known && (
+        <SectionMessage appearance="warning" title="Space not in the list">
+          <Text>Confluence space {spaceKey} is not one of the spaces you can view. Choose another space before creating the report.</Text>
+        </SectionMessage>
+      )}
+      <HelperMessage>
+        {spaceKey ? `The report is created in ${spaceKey}, as you.` : 'Choose a space you can view.'}
+      </HelperMessage>
+      {!spacesLoading && !spacesError && options.length > 0 && !hasPreferred && (
+        <HelperMessage>QS was not found. The first space you can view is selected.</HelperMessage>
+      )}
+      <Button appearance="primary" isDisabled={reporting || spacesLoading} onClick={() => onCreate(false)}>
         {reporting ? 'Creating safety report' : 'Create safety report'}
       </Button>
       {report?.existing && (

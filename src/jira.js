@@ -11,11 +11,13 @@ import {
   buildSafetyReport,
   buildTrends,
   CATEGORY_LABELS,
+  chooseDefaultSpace,
   idInJql,
   interpretAssignedWork,
   isClosedStatus,
   overlapKeys,
   presentIssue,
+  presentSpaces,
   projectKeyFromIssueKey,
   accountIdFromContext,
   publicError,
@@ -25,13 +27,16 @@ import {
 } from './incidents.js';
 import { SAMPLE_INCIDENTS } from './sample-catalog.js';
 
+// JiraWorkItem has id, key, summary, and status.name. It has no title field;
+// requesting title fails the whole query with FieldUndefined.
 const ASSIGNED_QUERY = `query healthOpsAssignedWork($userId: ID!) {
   atlassianUserAssignedJiraWorkItems(userId: $userId, first: 25) {
     edges {
       node {
         ... on JiraWorkItem {
           id
-          title
+          key
+          summary
           status { name }
         }
       }
@@ -387,8 +392,8 @@ export async function readSafetyContext(params = {}) {
     return {
       available: true,
       assigned: assigned
-        .filter((item) => item.key || item.title)
-        .map((item) => ({ key: item.key, title: item.title, status: item.status })),
+        .filter((item) => item.key || item.summary)
+        .map((item) => ({ key: item.key, summary: item.summary, status: item.status })),
       overlapKeys: overlapKeys(
         incidents.map((incident) => incident.key),
         keys,
@@ -430,12 +435,23 @@ function escapeHtml(text) {
   return String(text || '').replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch]);
 }
 
+export async function listConfluenceSpaces() {
+  const response = await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?limit=50&status=current`);
+  if (!response.ok) return { error: `Could not list Confluence spaces (HTTP ${response.status}).` };
+  const data = await response.json();
+  const spaces = presentSpaces(data.results || []);
+  const preferred = chooseDefaultSpace(spaces);
+  return { spaces, defaultKey: preferred?.key || null };
+}
+
 async function findSpace(spaceKey) {
   const response = await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?keys=${spaceKey}&limit=1`);
   if (!response.ok) return { error: `Could not read Confluence space ${spaceKey} (HTTP ${response.status}).` };
   const data = await response.json();
   const space = (data.results || [])[0];
-  if (!space?.id) return { error: `No Confluence space ${spaceKey} was found, or you cannot view it.` };
+  if (!space?.id) {
+    return { error: `Confluence space ${spaceKey} was not found. Choose a space you can view.` };
+  }
   return { id: String(space.id), key: space.key || spaceKey };
 }
 
@@ -489,7 +505,7 @@ async function postReportPage(spaceId, report) {
 
 export async function createSafetyReport({ days, projectKey, spaceKey, allowAnother } = {}) {
   const spaceKeySafe = safeProjectKey(spaceKey);
-  if (!spaceKeySafe) return { error: 'Enter a Confluence space key such as QS.' };
+  if (!spaceKeySafe) return { error: 'Choose a Confluence space you can view.' };
   let incidents;
   try {
     incidents = (await fetchIncidents({ days, projectKey })).incidents;

@@ -5,6 +5,7 @@ import {
   fetchIncidentDetails,
   fetchIncidents,
   fetchOpenQiActions,
+  listConfluenceSpaces,
   previewQiIssue,
   readSafetyContext,
   recordSafetyReview,
@@ -81,6 +82,14 @@ export async function recordReview(payload) {
   const { issueKey, category, keys, factors, actions } = inputsOf(payload);
   try {
     return await recordSafetyReview({ issueKey, category, keys, factors, actions });
+  } catch (error) {
+    return { error: publicError(error) };
+  }
+}
+
+export async function listSpaces() {
+  try {
+    return await listConfluenceSpaces();
   } catch (error) {
     return { error: publicError(error) };
   }

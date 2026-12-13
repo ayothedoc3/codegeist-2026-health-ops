@@ -21,7 +21,7 @@ Health Ops does that preparation inside Jira and Confluence. The decision it sup
 5. Click **Draft QI action**. A confirm step shows the title, the description, and the linked keys before anything is created. If an open QI issue already has the labels `health-ops-qi` and the category, the step offers to open that issue instead. After you create one, the desk reloads the totals, the table, and the open QI list.
 6. Open a sample incident. The panel title stays **Incident pattern**. The body names the issue, for example `HOPS-1 is one of 4 medication incidents in the last 30 days`, and the related keys sit on the left. Any other issue gets a short explanation of the label, not an error.
 7. In Rovo Chat, ask the **Clinical Incident Reviewer** to walk through a root-cause review of the medication pattern. The guided skill uses the London Protocol factor groups. It writes a comment only after you confirm the factors and the actions. **Health Ops MCP** still exposes only the four read tools. Creating a QI issue and writing a review comment stay off MCP.
-8. On the desk, enter a Confluence space key and click **Create safety report**. The page has the period summary, patterns, high-priority items, the trend table, and open QI actions. A page with the same title is opened instead of duplicated.
+8. On the desk, **Create safety report** lists the Confluence spaces you can view. QS is selected when that space exists; otherwise the first space is selected. The page has the period summary, patterns, high-priority items, the trend table, and open QI actions. A page with the same title is opened instead of duplicated. A missing space is named in the error, and the desk stays on the incident counts.
 9. In Confluence, insert **Safety huddle brief**. It shows the same counts for the last 30 days. Edit the macro to choose 7, 30, or 90 days and an optional project key. Jira and Confluence need to be on the same site.
 10. **Assigned to you in Teamwork Graph** shows which of your assigned Jira work items are clinical incidents in the window. If the query is unavailable, the counts and the table stay.
 
@@ -47,7 +47,7 @@ UI Kit, `render: native`. One resolver serves the Jira desk, the issue context, 
 | Sample ward rows, shared with the CSV | `src/sample-catalog.js` and `sample-data/incidents.csv` |
 | Jira search, issue create, Teamwork Graph query | `src/jira.js` |
 | Rovo action handlers | `src/actions/incidents.js` |
-| UI resolver (`getDashboard`, `getIssueContext`, `seedSampleWard`, `previewQiAction`, `draftQiAction`, `createSafetyReport`) | `src/resolvers/index.js` |
+| UI resolver (`getDashboard`, `getIssueContext`, `seedSampleWard`, `previewQiAction`, `draftQiAction`, `listSpaces`, `createSafetyReport`) | `src/resolvers/index.js` |
 | Desk, issue context, huddle brief, QI confirm, trends | `src/frontend/` |
 | Agent prompt and skills | `resources/prompts/clinical-incident-reviewer.txt`, `skills/clinical-incident-review/SKILL.md`, `skills/guided-safety-review/SKILL.md` |
 
@@ -55,7 +55,7 @@ Jira is the system of record. The app does not store incident text in Forge stor
 
 Search uses `POST /rest/api/3/search/jql` as the current user and follows `nextPageToken`. A status is closed only when its name is exactly Done, Closed, Resolved, Canceled, or Cancelled, so Abandoned stays open. High priority is Highest, High, or Critical. A project key is accepted only when it matches `^[A-Z][A-Z0-9_]{0,20}$`.
 
-The Teamwork Graph call is the curated field `atlassianUserAssignedJiraWorkItems` with `first: 25`, via `api.asUser().requestTeamworkGraph`. Issue ids from the returned ARIs are resolved to keys with a Jira search, then intersected with the incident keys. A non-OK response becomes `{ available: false, reason }` and does not clear the desk.
+The Teamwork Graph call is the curated field `atlassianUserAssignedJiraWorkItems` with `first: 25`, via `api.asUser().requestTeamworkGraph`. The selection is `id`, `key`, `summary`, and `status.name`. `JiraWorkItem` has no `title` field, and requesting it rejects the whole query. A missing key is resolved from the issue id in the ARI with a Jira search, then intersected with the incident keys. A non-OK response, or a GraphQL error with no connection, becomes `{ available: false, reason }` and does not clear the desk.
 
 The stretch `graph:connector` (plan milestone M8) is not in this build. The curated read is the Teamwork Graph path, and it does not need an admin connection or an API key.
 
@@ -69,7 +69,7 @@ Install on **Jira** and **Confluence** on the same site.
 | `write:jira-work` | Sample issues, the QI issue, Relates links, and the review comment |
 | `read:graph:issue:jira` | The curated query returns Jira work items |
 | `read:graph:user:atlassian` | The query starts from the current user |
-| `read:space:confluence` | Turn the space key you type into a space id (`GET /wiki/api/v2/spaces`) |
+| `read:space:confluence` | List current spaces for the report dropdown, and turn the chosen key into a space id (`GET /wiki/api/v2/spaces`) |
 | `read:page:confluence` | Find a report page with the same title so a second click can open it |
 | `write:page:confluence` | Create the safety report as you (`POST /wiki/api/v2/pages`) |
 

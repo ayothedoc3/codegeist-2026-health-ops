@@ -15,10 +15,12 @@ import {
   buildReviewComment,
   buildSafetyReport,
   buildTrends,
+  chooseDefaultSpace,
   clampDays,
   idInJql,
   interpretAssignedWork,
   overlapKeys,
+  presentSpaces,
   unavailableFromHttp,
 } from '../src/incidents.js';
 import { SAMPLE_INCIDENTS, catalogToCsv, findUnsafeSampleText } from '../src/sample-catalog.js';
@@ -245,8 +247,15 @@ test('Teamwork Graph helpers return unavailable without throwing', () => {
           {
             node: {
               id: 'ari:cloud:jira:site:issue/10001',
-              title: 'Medication given late during shift handover on Ward B',
+              key: 'hops-1',
+              summary: 'Medication given late during shift handover on Ward B',
               status: { name: 'To Do' },
+            },
+          },
+          {
+            node: {
+              id: 'ari:cloud:jira:site:issue/10002',
+              summary: 'HOPS-2',
             },
           },
         ],
@@ -255,9 +264,34 @@ test('Teamwork Graph helpers return unavailable without throwing', () => {
   });
   assert.equal(assigned.available, true);
   assert.equal(assigned.assigned[0].issueId, '10001');
-  assert.equal(assigned.assigned[0].key, null);
+  assert.equal(assigned.assigned[0].key, 'HOPS-1');
+  assert.equal(assigned.assigned[0].summary, 'Medication given late during shift handover on Ward B');
+  assert.equal(assigned.assigned[1].key, 'HOPS-2');
   assert.equal(idInJql(['10001', 'drop-me']), 'id in (10001)');
   assert.equal(idInJql(['nope']), null);
+
+  const jira = readFileSync(path.join(root, 'src/jira.js'), 'utf8');
+  const query = jira.slice(jira.indexOf('const ASSIGNED_QUERY'), jira.indexOf('async function readBody'));
+  assert.match(query, /\bkey\b/);
+  assert.match(query, /\bsummary\b/);
+  assert.equal(/\btitle\b/.test(query), false);
+});
+
+test('default Confluence space prefers QS, otherwise the first readable space', () => {
+  const spaces = presentSpaces([
+    { id: '1', key: 'ITO', name: 'Information technology' },
+    { id: '2', key: 'qs', name: 'Quality and safety' },
+    { id: '3', key: 'not a key', name: 'Ignored' },
+    { id: '1', key: 'ITO', name: 'Duplicate' },
+  ]);
+  assert.deepEqual(
+    spaces.map((space) => space.key),
+    ['ITO', 'QS'],
+  );
+  assert.equal(chooseDefaultSpace(spaces).key, 'QS');
+  assert.equal(chooseDefaultSpace([{ key: 'ITO', name: 'Information technology' }]).key, 'ITO');
+  assert.equal(chooseDefaultSpace([]), null);
+  assert.equal(chooseDefaultSpace([{ key: '~712020abc' }]), null);
 });
 
 test('account id comes from invocation context, not a caller-supplied field', () => {

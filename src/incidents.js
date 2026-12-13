@@ -431,6 +431,35 @@ export function idInJql(ids = []) {
   return safe.length ? `id in (${safe.join(',')})` : null;
 }
 
+export function presentSpaces(results = []) {
+  const spaces = [];
+  const seen = new Set();
+  for (const space of results) {
+    const key = safeProjectKey(space?.key);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const name = typeof space?.name === 'string' ? space.name.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+    spaces.push({ key, name, id: space?.id != null ? String(space.id) : '' });
+  }
+  return spaces;
+}
+
+export function chooseDefaultSpace(spaces = [], preferred = 'QS') {
+  const list = presentSpaces(spaces);
+  const wanted = safeProjectKey(preferred);
+  if (wanted) {
+    const match = list.find((space) => space.key === wanted);
+    if (match) return match;
+  }
+  return list[0] || null;
+}
+
+function issueKeyOrNull(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return /^[A-Z][A-Z0-9_]+-\d+$/i.test(trimmed) ? trimmed.toUpperCase() : null;
+}
+
 export function interpretAssignedWork(body) {
   if (!body || typeof body !== 'object') {
     return { available: false, reason: 'Teamwork Graph query was unavailable.' };
@@ -448,13 +477,12 @@ export function interpretAssignedWork(body) {
   }
   const assigned = (connection.edges || []).map((edge) => {
     const node = edge?.node || {};
-    const explicitKey = typeof node.key === 'string' && /^[A-Z][A-Z0-9_]+-\d+$/i.test(node.key) ? node.key.toUpperCase() : null;
-    const title = typeof node.title === 'string' ? node.title : '';
-    const titleKey = /^[A-Z][A-Z0-9_]+-\d+$/i.test(title.trim()) ? title.trim().toUpperCase() : null;
+    const summary = typeof node.summary === 'string' ? node.summary : '';
+    const legacyTitle = typeof node.title === 'string' ? node.title : '';
     return {
       id: typeof node.id === 'string' ? node.id : null,
-      key: explicitKey || titleKey,
-      title,
+      key: issueKeyOrNull(node.key) || issueKeyOrNull(summary) || issueKeyOrNull(legacyTitle),
+      summary: summary || legacyTitle,
       status: node.status?.name || '',
       issueId: issueIdFromAri(node.id),
     };

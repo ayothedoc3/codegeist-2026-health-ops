@@ -22,6 +22,7 @@ import {
   getIncidentDetails,
   getSafetyContext,
   listQiActions,
+  listSpaces as loadSpaces,
   previewQiAction,
   publishSafetyReport,
   seedSampleWard,
@@ -97,6 +98,13 @@ resolver.define('previewQiAction', async ({ payload }) => {
 resolver.define('draftQiAction', async ({ payload }) => {
   const result = await draftQiAction(payload || {});
   const failed = rejected(result, 'Could not draft the QI action.');
+  if (failed) return failed;
+  return { ok: true, ...result };
+});
+
+resolver.define('listSpaces', async () => {
+  const result = await loadSpaces();
+  const failed = rejected(result, 'Could not list Confluence spaces.');
   if (failed) return failed;
   return { ok: true, ...result };
 });

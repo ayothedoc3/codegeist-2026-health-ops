@@ -444,11 +444,13 @@ export function presentSpaces(results = []) {
   return spaces;
 }
 
-export function chooseDefaultSpace(spaces = [], preferred = 'QS') {
+// Earlier patterns win, so a quality or safety space beats ITO, and ITO beats an unrelated first space.
+const SPACE_PREFERENCES = [/quality/i, /safety/i, /QS/i, /ITO/i, /IT Operations/i];
+
+export function chooseDefaultSpace(spaces = []) {
   const list = presentSpaces(spaces);
-  const wanted = safeProjectKey(preferred);
-  if (wanted) {
-    const match = list.find((space) => space.key === wanted);
+  for (const pattern of SPACE_PREFERENCES) {
+    const match = list.find((space) => pattern.test(`${space.key} ${space.name}`));
     if (match) return match;
   }
   return list[0] || null;

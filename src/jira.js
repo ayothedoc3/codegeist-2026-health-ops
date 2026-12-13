@@ -29,7 +29,11 @@ import { SAMPLE_INCIDENTS } from './sample-catalog.js';
 
 // JiraWorkItem has id, key, summary, and status.name. It has no title field;
 // requesting title fails the whole query with FieldUndefined.
-const ASSIGNED_QUERY = `query healthOpsAssignedWork($userId: ID!) {
+// The operation name must be company_operation: company >= 3, operation >= 4, total <= 100.
+// @forge/api sends that name as the GraphQL operationName and sets X-Query-Context
+// from the runtime context ARI unless the caller supplies that header.
+const ASSIGNED_OPERATION = 'ayothedoc_assignedWorkItems';
+const ASSIGNED_QUERY = `query ${ASSIGNED_OPERATION}($userId: ID!) {
   atlassianUserAssignedJiraWorkItems(userId: $userId, first: 25) {
     edges {
       node {
@@ -375,9 +379,11 @@ export async function readSafetyContext(params = {}) {
     if (!accountId) {
       return { available: false, reason: 'The current user account id was not available.' };
     }
-    const response = await api.asUser().requestTeamworkGraph(ASSIGNED_QUERY, {
-      userId: `ari:cloud:identity::user/${accountId}`,
-    });
+    const response = await api.asUser().requestTeamworkGraph(
+      ASSIGNED_QUERY,
+      { userId: `ari:cloud:identity::user/${accountId}` },
+      ASSIGNED_OPERATION,
+    );
     if (!response || response.ok === false) return unavailableFromHttp(response?.status || 0);
     const body = typeof response.json === 'function' ? await response.json() : response;
     const interpreted = interpretAssignedWork(body);

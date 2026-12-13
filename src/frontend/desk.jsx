@@ -345,7 +345,6 @@ function ReportSection({ spaceKey, setSpaceKey, spaces, spacesError, spacesLoadi
     value: space.key,
   }));
   const selected = options.find((option) => option.value === spaceKey) || null;
-  const hasPreferred = options.some((option) => option.value === 'QS');
   const known = options.length === 0 || !spaceKey || Boolean(selected);
   return (
     <Stack space="space.100" alignInline="start">
@@ -387,11 +386,10 @@ function ReportSection({ spaceKey, setSpaceKey, spaces, spacesError, spacesLoadi
         </SectionMessage>
       )}
       <HelperMessage>
-        {spaceKey ? `The report is created in ${spaceKey}, as you.` : 'Choose a space you can view.'}
+        {spaceKey
+          ? `The report is created in ${spaceKey}, as you. A quality, safety, or IT operations space is selected when one exists.`
+          : 'A quality, safety, or IT operations space is selected when one exists. Otherwise the first space you can view is selected.'}
       </HelperMessage>
-      {!spacesLoading && !spacesError && options.length > 0 && !hasPreferred && (
-        <HelperMessage>QS was not found. The first space you can view is selected.</HelperMessage>
-      )}
       <Button appearance="primary" isDisabled={reporting || spacesLoading} onClick={() => onCreate(false)}>
         {reporting ? 'Creating safety report' : 'Create safety report'}
       </Button>

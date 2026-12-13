@@ -272,14 +272,20 @@ test('Teamwork Graph helpers return unavailable without throwing', () => {
 
   const jira = readFileSync(path.join(root, 'src/jira.js'), 'utf8');
   const query = jira.slice(jira.indexOf('const ASSIGNED_QUERY'), jira.indexOf('async function readBody'));
+  assert.match(jira, /const ASSIGNED_OPERATION = 'ayothedoc_assignedWorkItems'/);
+  assert.match(query, /query \$\{ASSIGNED_OPERATION\}\(\$userId: ID!\)/);
   assert.match(query, /\bkey\b/);
   assert.match(query, /\bsummary\b/);
   assert.equal(/\btitle\b/.test(query), false);
+  const call = jira.slice(jira.indexOf('requestTeamworkGraph('), jira.indexOf('requestTeamworkGraph(') + 280);
+  assert.match(call, /ASSIGNED_QUERY/);
+  assert.match(call, /ASSIGNED_OPERATION/);
+  assert.equal(call.includes('X-Query-Context'), false);
 });
 
-test('default Confluence space prefers QS, otherwise the first readable space', () => {
+test('default Confluence space prefers a quality, safety, or IT operations space', () => {
   const spaces = presentSpaces([
-    { id: '1', key: 'ITO', name: 'Information technology' },
+    { id: '1', key: 'ITO', name: 'IT Operations' },
     { id: '2', key: 'qs', name: 'Quality and safety' },
     { id: '3', key: 'not a key', name: 'Ignored' },
     { id: '1', key: 'ITO', name: 'Duplicate' },
@@ -288,8 +294,10 @@ test('default Confluence space prefers QS, otherwise the first readable space', 
     spaces.map((space) => space.key),
     ['ITO', 'QS'],
   );
+  assert.equal(chooseDefaultSpace([{ key: 'TK', name: 'Tally KB' }, { key: 'ITO', name: 'IT Operations' }]).key, 'ITO');
   assert.equal(chooseDefaultSpace(spaces).key, 'QS');
-  assert.equal(chooseDefaultSpace([{ key: 'ITO', name: 'Information technology' }]).key, 'ITO');
+  assert.equal(chooseDefaultSpace([{ key: 'TK', name: 'Tally KB' }, { key: 'OPS', name: 'IT Operations' }]).key, 'OPS');
+  assert.equal(chooseDefaultSpace([{ key: 'TK', name: 'Tally KB' }, { key: 'DOCS', name: 'Docs' }]).key, 'TK');
   assert.equal(chooseDefaultSpace([]), null);
   assert.equal(chooseDefaultSpace([{ key: '~712020abc' }]), null);
 });

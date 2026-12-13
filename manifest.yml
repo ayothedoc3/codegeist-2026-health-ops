@@ -1,33 +1,57 @@
 # Codegeist 2026 - Health Ops (Ayothedoc)
-# After `forge register`, Forge writes your app id into app.id below.
+# `forge register` writes app.id. Do not invent one.
+# app.rovo is omitted: Forge CLI 16.1.0 rejects it (AppSchema.additionalProperties).
+# Paste the block from PLAN/SPEC.md when Ajv or `forge lint` accepts it.
 modules:
   jira:globalPage:
     - key: health-ops-dashboard
-      title: Health Ops - Clinical Incident Dashboard
+      title: Health Ops
       resource: frontend
       render: native
       resolver:
         function: resolver
-
+  jira:issueContext:
+    - key: incident-context
+      title: Incident pattern
+      label: Incident pattern
+      resource: frontend
+      render: native
+      resolver:
+        function: resolver
+  macro:
+    - key: safety-huddle-brief
+      title: Safety huddle brief
+      description: Counts clinical incidents for the weekly patient-safety huddle.
+      resource: frontend
+      render: native
+      resolver:
+        function: resolver
+      config:
+        resource: macro-config
+        render: native
+        viewportSize: medium
+        title: Configure huddle brief
   function:
     - key: resolver
       handler: resolvers/index.handler
-    - key: get-clinical-incidents-fn
+    - key: list-incidents
       handler: actions/incidents.getClinicalIncidents
-    - key: get-incident-patterns-fn
+    - key: patterns
       handler: actions/incidents.getIncidentPatterns
-    - key: get-incident-details-fn
+    - key: incident-detail
       handler: actions/incidents.getIncidentDetails
-
-  # Rovo actions = executable tools the agent (and MCP clients) can call
+    - key: draft-qi
+      handler: actions/incidents.draftQiAction
+    - key: graph-context
+      handler: actions/incidents.getSafetyContext
+    - key: seed-incidents
+      handler: actions/incidents.seedSampleWard
   action:
     - key: get-clinical-incidents
       name: Get clinical incidents
-      function: get-clinical-incidents-fn
+      function: list-incidents
       actionVerb: GET
-      description: >
-        Retrieve clinical / patient-safety incident issues from Jira, optionally filtered by a
-        number of days back. Returns key, summary, status, priority, labels and created date.
+      description: Retrieve clinical incident issues from Jira. Returns key, summary, status, priority, category labels, and created date.
       inputs:
         days:
           title: Days back
@@ -38,14 +62,12 @@ modules:
           title: Project key
           type: string
           required: false
-          description: Restrict to one Jira project key, e.g. PSI.
+          description: Restrict to one Jira project key, for example PSI.
     - key: get-incident-patterns
       name: Get incident patterns
-      function: get-incident-patterns-fn
+      function: patterns
       actionVerb: GET
-      description: >
-        Aggregate clinical incidents by category label, priority and status to surface recurring
-        patterns (for example repeated medication errors on one ward).
+      description: Count clinical incidents by category, priority, and status, and flag categories with 3 or more incidents.
       inputs:
         days:
           title: Days back
@@ -59,36 +81,70 @@ modules:
           description: Restrict to one Jira project key.
     - key: get-incident-details
       name: Get incident details
-      function: get-incident-details-fn
+      function: incident-detail
       actionVerb: GET
-      description: Retrieve the full details (description, status, labels, comments summary) of one incident issue.
+      description: Read one incident, including its description and up to five comments. Use only when the user names an issue key.
       inputs:
         issueKey:
           title: Issue key
           type: string
           required: true
-          description: The Jira issue key of the incident, e.g. PSI-12.
-
-  # Bonus prize: Best Agents (Rovo / assignable agents)
+          description: The Jira issue key of the incident, for example PSI-12.
+    - key: get-safety-context
+      name: Get safety context
+      function: graph-context
+      actionVerb: GET
+      description: Read Teamwork Graph for Jira work assigned to the current user and overlap those keys with clinical incidents.
+      inputs:
+        days:
+          title: Days back
+          type: integer
+          required: false
+          description: Window in days used to load clinical incidents (default 30).
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Restrict clinical incidents to one Jira project key.
+    - key: draft-qi-action
+      name: Draft QI action
+      function: draft-qi
+      actionVerb: CREATE
+      description: Create a quality-improvement issue for a recurring category. The text contains the category, count, window, and issue keys only.
+      inputs:
+        category:
+          title: Category
+          type: string
+          required: true
+          description: Category label, for example medication. The handler recomputes the pattern.
+        days:
+          title: Days back
+          type: integer
+          required: false
+          description: Window in days to analyse (default 30).
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: Project that will hold the QI issue. Inferred from the incident keys when omitted.
   rovo:agent:
     - key: health-ops-agent
       name: Clinical Incident Reviewer
-      description: >
-        Helps healthcare quality and patient-safety teams review clinical incidents in Jira,
-        summarise them, and spot recurring patterns for quality improvement.
+      description: Helps quality teams review clinical incidents in Jira, flag recurring patterns, and draft a QI action when asked.
       prompt: resource:agent-prompts;clinical-incident-reviewer.txt
       conversationStarters:
         - Summarise clinical incidents from the last 30 days
         - Are there recurring incident patterns we should investigate?
         - Which high-priority incidents are still open?
+        - Draft a QI action for the recurring category
       actions:
         - get-clinical-incidents
         - get-incident-patterns
         - get-incident-details
+        - get-safety-context
+        - draft-qi-action
       skills:
         - clinical-incident-review
-
-  # Bonus prize: Best Agents (reusable skills)
   rovo:skill:
     - key: clinical-incident-review
       source:
@@ -98,8 +154,8 @@ modules:
           - get-clinical-incidents
           - get-incident-patterns
           - get-incident-details
-
-  # Bonus prize: Best app with Atlassian MCP
+          - get-safety-context
+          - draft-qi-action
   rovo:mcp:
     - key: health-ops-mcp
       name: Health Ops MCP
@@ -107,25 +163,20 @@ modules:
         - get-clinical-incidents
         - get-incident-patterns
         - get-incident-details
-
+        - get-safety-context
 resources:
   - key: frontend
     path: src/frontend/index.jsx
+  - key: macro-config
+    path: src/frontend/macro-config.jsx
   - key: agent-prompts
     path: resources/prompts
-
 permissions:
   scopes:
     - read:jira-work
-
+    - write:jira-work
+    - read:graph:issue:jira
+    - read:graph:user:atlassian
 app:
   runtime:
     name: nodejs26.x
-  # Required from 5 Jan 2027 for apps with rovo:skill / rovo:mcp.
-  rovo:
-    tag: hops
-    description: Review clinical incidents in Jira and flag patient-safety patterns
-    keywords:
-      - clinical-incidents
-      - patient-safety
-      - quality

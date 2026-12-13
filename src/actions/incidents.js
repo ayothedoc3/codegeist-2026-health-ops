@@ -1,14 +1,18 @@
-import { analysePatterns, fetchIncidentDetails, fetchIncidents } from '../incidents.js';
+import { analysePatterns, publicError } from '../incidents.js';
+import { draftQiIssue, fetchIncidentDetails, fetchIncidents, readSafetyContext, seedSampleWard as createSampleWard } from '../jira.js';
 
-// Rovo action payloads contain the declared inputs plus a `context` object.
-const inputsOf = (payload = {}) => payload;
+// Rovo sends declared inputs on the payload, sometimes nested under `inputs`.
+function inputsOf(payload = {}) {
+  const nested = payload?.inputs && typeof payload.inputs === 'object' ? payload.inputs : {};
+  return { ...nested, ...(payload || {}) };
+}
 
 export async function getClinicalIncidents(payload) {
   const { days, projectKey } = inputsOf(payload);
   try {
     return await fetchIncidents({ days, projectKey });
   } catch (error) {
-    return { error: error.message };
+    return { error: publicError(error) };
   }
 }
 
@@ -18,15 +22,43 @@ export async function getIncidentPatterns(payload) {
     const { jql, incidents } = await fetchIncidents({ days, projectKey });
     return { jql, ...analysePatterns(incidents) };
   } catch (error) {
-    return { error: error.message };
+    return { error: publicError(error) };
   }
 }
 
 export async function getIncidentDetails(payload) {
-  const issueKey = inputsOf(payload).issueKey || payload?.context?.jira?.issueKey;
+  const inputs = inputsOf(payload);
+  const issueKey = inputs.issueKey || payload?.context?.jira?.issueKey;
   try {
     return await fetchIncidentDetails(issueKey);
   } catch (error) {
-    return { error: error.message };
+    return { error: publicError(error) };
+  }
+}
+
+export async function getSafetyContext(payload) {
+  const { days, projectKey } = inputsOf(payload);
+  try {
+    return await readSafetyContext({ days, projectKey });
+  } catch (error) {
+    return { available: false, reason: publicError(error) };
+  }
+}
+
+export async function draftQiAction(payload) {
+  const { category, days, projectKey } = inputsOf(payload);
+  try {
+    return await draftQiIssue({ category, days, projectKey });
+  } catch (error) {
+    return { error: publicError(error) };
+  }
+}
+
+export async function seedSampleWard(payload) {
+  const { projectKey } = inputsOf(payload);
+  try {
+    return await createSampleWard({ projectKey });
+  } catch (error) {
+    return { error: publicError(error) };
   }
 }

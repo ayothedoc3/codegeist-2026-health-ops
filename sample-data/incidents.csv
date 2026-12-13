@@ -1,7 +1,11 @@
-Summary,Labels,Priority,Description
-Medication given at wrong time on Ward B,clinical-incident medication,High,"Synthetic demo data. Oral medication administered two hours late during shift handover."
-Patient fall near bed on Ward B,clinical-incident falls,Medium,"Synthetic demo data. Patient slipped while getting out of bed; no injury recorded."
-Duplicate medication dose recorded,clinical-incident medication,High,"Synthetic demo data. Same dose charted twice by two staff members."
-Discharge summary missing allergy information,clinical-incident documentation,Medium,"Synthetic demo data. Allergy section left blank on discharge summary."
-Medication label mismatch in treatment room,clinical-incident medication,Highest,"Synthetic demo data. Label on prepared syringe did not match prescription; caught before administration."
-Hand hygiene audit below target,clinical-incident infection-control,Low,"Synthetic demo data. Monthly audit showed compliance below target."
+Summary,Issue Type,Status,Priority,Labels,Description
+Medication given late during shift handover on Ward B,Task,To Do,High,clinical-incident medication,Synthetic demo. An oral medication was given late during shift handover on Ward B.
+Duplicate medication dose charted on the morning round on Ward B,Task,In Progress,High,clinical-incident medication,Synthetic demo. The same dose was charted twice during the morning round on Ward B.
+Medication label did not match the prescription in the Ward B treatment room,Task,Done,Highest,clinical-incident medication,Synthetic demo. A prepared syringe label did not match the prescription and was caught before administration.
+Missed medication administration window on the Ward B evening shift,Task,To Do,High,clinical-incident medication,Synthetic demo. A scheduled dose was missed during the evening administration window on Ward B.
+Fall recorded on Ward B while getting out of bed,Task,To Do,Medium,clinical-incident falls,Synthetic demo. A fall was recorded on Ward B while getting out of bed. No injury was noted.
+Discharge summary left the allergy section blank on Ward B,Task,In Progress,Medium,clinical-incident documentation,Synthetic demo. The allergy section was left blank on a Ward B discharge summary.
+Hand hygiene audit on Ward B was below the monthly target,Task,To Do,Low,clinical-incident infection-control,Synthetic demo. The monthly hand hygiene audit on Ward B was below the target.
+Infusion pump alarm silenced and not reset on Ward B,Task,To Do,Medium,clinical-incident equipment,Synthetic demo. An infusion pump alarm on Ward B was silenced and was not reset before the next check.
+Shift handover omitted a pending laboratory result on Ward B,Task,Done,Low,clinical-incident communication,Synthetic demo. The shift handover on Ward B did not mention a pending laboratory result.
+Wheelchair brake did not hold during a routine check on Ward B,Task,To Do,Low,clinical-incident equipment,Synthetic demo. A routine check found a wheelchair brake on Ward B that did not hold.

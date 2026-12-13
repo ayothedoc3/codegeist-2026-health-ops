@@ -1,6 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analysePatterns, buildIncidentJql, adfToText } from '../src/incidents.js';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
+import {
+  adfToText,
+  analysePatterns,
+  buildIncidentJql,
+  buildIssueContextView,
+  buildQiIssue,
+  clampDays,
+  idInJql,
+  interpretAssignedWork,
+  overlapKeys,
+  unavailableFromHttp,
+} from '../src/incidents.js';
+import { SAMPLE_INCIDENTS, catalogToCsv, findUnsafeSampleText } from '../src/sample-catalog.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('buildIncidentJql defaults to 30 days and filters by label', () => {
   assert.equal(buildIncidentJql({}), 'labels = "clinical-incident" AND created >= -30d ORDER BY created DESC');
@@ -8,25 +26,222 @@ test('buildIncidentJql defaults to 30 days and filters by label', () => {
 
 test('buildIncidentJql ignores unsafe project keys', () => {
   const jql = buildIncidentJql({ projectKey: 'PSI" OR project = X', days: 7 });
-  assert.ok(!jql.includes('OR project'));
+  assert.equal(jql.includes('OR project'), false);
   assert.match(jql, /created >= -7d/);
+});
+
+test('clampDays maps missing, zero, and 400 onto 30, 30, and 365', () => {
+  assert.equal(clampDays(undefined), 30);
+  assert.equal(clampDays(0), 30);
+  assert.equal(clampDays(400), 365);
+  assert.match(buildIncidentJql({ days: 400 }), /created >= -365d/);
 });
 
 test('analysePatterns flags recurring categories and open high-priority items', () => {
   const incidents = [
-    { key: 'PSI-1', status: 'To Do', priority: 'High', labels: ['medication'] },
-    { key: 'PSI-2', status: 'In Progress', priority: 'Medium', labels: ['medication'] },
-    { key: 'PSI-3', status: 'Done', priority: 'Low', labels: ['medication'] },
-    { key: 'PSI-4', status: 'To Do', priority: 'Low', labels: ['falls'] },
+    { key: 'PSI-1', summary: 'Late medication on Ward B', status: 'To Do', priority: 'High', labels: ['medication'] },
+    { key: 'PSI-2', summary: 'Duplicate dose on Ward B', status: 'In Progress', priority: 'Medium', labels: ['medication'] },
+    { key: 'PSI-3', summary: 'Label mismatch on Ward B', status: 'Done', priority: 'Low', labels: ['medication'] },
+    { key: 'PSI-4', summary: 'Fall on Ward B', status: 'To Do', priority: 'Low', labels: ['falls'] },
   ];
   const result = analysePatterns(incidents);
   assert.equal(result.total, 4);
   assert.equal(result.open, 3);
-  assert.deepEqual(result.openHighPriority, ['PSI-1']);
+  assert.deepEqual(result.openHighPriority, [
+    { key: 'PSI-1', summary: 'Late medication on Ward B', priority: 'High' },
+  ]);
   assert.equal(result.recurringPatterns.length, 1);
+  assert.equal(result.recurringPatterns[0].category, 'medication');
+  assert.deepEqual(result.recurringPatterns[0].keys, ['PSI-1', 'PSI-2', 'PSI-3']);
+});
+
+test('Abandoned stays open, and only exact closed names are closed', () => {
+  const incidents = [
+    { key: 'PSI-1', status: 'Abandoned', priority: 'Low', labels: ['falls'] },
+    { key: 'PSI-2', status: 'Not done', priority: 'Low', labels: ['falls'] },
+    { key: 'PSI-3', status: 'Done', priority: 'Low', labels: ['falls'] },
+    { key: 'PSI-4', status: 'Closed', priority: 'Low', labels: ['falls'] },
+    { key: 'PSI-5', status: 'Resolved', priority: 'Low', labels: ['falls'] },
+    { key: 'PSI-6', status: 'Canceled', priority: 'Low', labels: ['falls'] },
+    { key: 'PSI-7', status: 'Cancelled', priority: 'High', labels: ['falls'] },
+  ];
+  const result = analysePatterns(incidents);
+  assert.equal(result.total, 7);
+  assert.equal(result.open, 2);
+  assert.deepEqual(
+    incidents.filter((item) => !['Done', 'Closed', 'Resolved', 'Canceled', 'Cancelled'].includes(item.status)).map((item) => item.key),
+    ['PSI-1', 'PSI-2'],
+  );
+});
+
+test('two incidents in a category do not recur, and three do', () => {
+  const two = [
+    { key: 'PSI-1', status: 'To Do', priority: 'Low', labels: ['falls'] },
+    { key: 'PSI-2', status: 'To Do', priority: 'Low', labels: ['falls'] },
+  ];
+  assert.equal(analysePatterns(two).recurringPatterns.length, 0);
+  const three = [...two, { key: 'PSI-3', status: 'To Do', priority: 'Low', labels: ['falls'] }];
+  const result = analysePatterns(three);
+  assert.equal(result.recurringPatterns.length, 1);
+  assert.equal(result.recurringPatterns[0].count, 3);
+  const uncategorised = [
+    { key: 'PSI-4', status: 'To Do', priority: 'Low', labels: [] },
+    { key: 'PSI-5', status: 'To Do', priority: 'Low', labels: [] },
+    { key: 'PSI-6', status: 'To Do', priority: 'Low', labels: [] },
+  ];
+  assert.equal(analysePatterns(uncategorised).recurringPatterns.length, 0);
+});
+
+test('QI description uses category, count, window, and keys, and drops source descriptions', () => {
+  const qi = buildQiIssue({
+    category: 'medication',
+    count: 3,
+    days: 30,
+    keys: ['PSI-1', 'PSI-2', 'PSI-3'],
+    descriptions: ['Oral medication administered two hours late during shift handover.'],
+  });
+  assert.equal(qi.summary, 'QI action: review medication (3 in 30 days)');
+  assert.match(qi.description, /Category: medication/);
+  assert.match(qi.description, /Window: 30 days/);
+  assert.match(qi.description, /Count: 3/);
+  assert.match(qi.description, /PSI-1, PSI-2, PSI-3/);
+  assert.match(qi.description, /Review the process in the next safety huddle/);
+  assert.equal(qi.description.includes('Oral medication'), false);
+  assert.equal(qi.description.includes('shift handover'), false);
+  assert.deepEqual(qi.labels, ['qi-action', 'medication']);
 });
 
 test('adfToText flattens Atlassian Document Format', () => {
-  const adf = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Patient fell near bed.' }] }] };
+  const adf = {
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Patient fell near bed.' }] }],
+  };
   assert.equal(adfToText(adf).trim(), 'Patient fell near bed.');
+});
+
+test('issue context view model covers a labelled incident and an unlabelled issue', () => {
+  const incidents = [
+    { key: 'PSI-1', labels: ['medication'], summary: 'Late medication on Ward B' },
+    { key: 'PSI-2', labels: ['medication'], summary: 'Duplicate dose on Ward B' },
+    { key: 'PSI-3', labels: ['medication'], summary: 'Missed window on Ward B' },
+    { key: 'PSI-4', labels: ['falls'], summary: 'Fall on Ward B' },
+  ];
+  const labelled = buildIssueContextView({
+    issue: { key: 'PSI-1', isIncident: true, labels: ['medication'], summary: 'Late medication on Ward B' },
+    incidents,
+  });
+  assert.equal(labelled.isIncident, true);
+  assert.equal(labelled.category, 'medication');
+  assert.equal(labelled.recurring, true);
+  assert.deepEqual(labelled.siblingKeys, ['PSI-2', 'PSI-3']);
+
+  const plain = buildIssueContextView({
+    issue: { key: 'PSI-9', isIncident: false, labels: [], summary: 'Prepare the huddle agenda' },
+    incidents,
+  });
+  assert.equal(plain.isIncident, false);
+  assert.match(plain.message, /clinical-incident/);
+  assert.equal(plain.siblingKeys, undefined);
+});
+
+test('sample catalog is a synthetic ward with a recurring medication pattern', () => {
+  const medication = SAMPLE_INCIDENTS.filter((row) => row.labels.includes('medication'));
+  const closed = new Set(['done', 'closed', 'resolved', 'canceled', 'cancelled']);
+  const high = new Set(['highest', 'high', 'critical']);
+  assert.ok(medication.length >= 3);
+  assert.ok(medication.some((row) => closed.has(row.status.toLowerCase())));
+  assert.ok(
+    medication.filter((row) => !closed.has(row.status.toLowerCase()) && high.has(row.priority.toLowerCase())).length >= 2,
+  );
+  assert.ok(SAMPLE_INCIDENTS.some((row) => row.labels.includes('falls')));
+  assert.ok(SAMPLE_INCIDENTS.some((row) => row.labels.includes('documentation')));
+  for (const row of SAMPLE_INCIDENTS) {
+    assert.ok(row.labels.includes('clinical-incident'));
+    const problems = findUnsafeSampleText(`${row.summary} ${row.description} ${row.labels.join(' ')}`);
+    assert.deepEqual(problems, []);
+  }
+  const csvPath = path.join(root, 'sample-data', 'incidents.csv');
+  assert.equal(readFileSync(csvPath, 'utf8'), catalogToCsv());
+});
+
+test('overlap helper intersects incident keys with assigned keys', () => {
+  assert.deepEqual(overlapKeys(['PSI-1', 'PSI-2', 'PSI-3'], ['PSI-9', 'PSI-2', 'PSI-2']), ['PSI-2']);
+  assert.deepEqual(overlapKeys(['PSI-1'], []), []);
+});
+
+test('Teamwork Graph helpers return unavailable without throwing', () => {
+  const missing = interpretAssignedWork({
+    errors: [{ message: 'Missing scope for ari:cloud:identity::user/abc123' }],
+  });
+  assert.equal(missing.available, false);
+  assert.match(missing.reason, /Missing scope/);
+  assert.equal(missing.reason.includes('abc123'), false);
+
+  const http = unavailableFromHttp(403);
+  assert.deepEqual(http, { available: false, reason: 'Teamwork Graph query was unavailable (HTTP 403).' });
+
+  const assigned = interpretAssignedWork({
+    data: {
+      atlassianUserAssignedJiraWorkItems: {
+        edges: [
+          {
+            node: {
+              id: 'ari:cloud:jira:site:issue/10001',
+              title: 'Medication given late during shift handover on Ward B',
+              status: { name: 'To Do' },
+            },
+          },
+        ],
+      },
+    },
+  });
+  assert.equal(assigned.available, true);
+  assert.equal(assigned.assigned[0].issueId, '10001');
+  assert.equal(assigned.assigned[0].key, null);
+  assert.equal(idInJql(['10001', 'drop-me']), 'id in (10001)');
+  assert.equal(idInJql(['nope']), null);
+});
+
+test('prompt forbids identifiers and drafts a QI action only when asked', () => {
+  const prompt = readFileSync(path.join(root, 'resources/prompts/clinical-incident-reviewer.txt'), 'utf8');
+  assert.match(prompt, /Never include patient names or other identifying details/);
+  assert.match(prompt, /draft-qi-action only after the user asks for a QI action, a follow-up, or a task/);
+});
+
+test('manifest wires short function keys, read-only MCP, and the skill tools', () => {
+  const manifest = parse(readFileSync(path.join(root, 'manifest.yml'), 'utf8'));
+  assert.equal(manifest.app.rovo, undefined);
+  assert.equal(manifest.app.runtime.name, 'nodejs26.x');
+  assert.equal(manifest.permissions.external, undefined);
+  for (const scope of ['read:jira-work', 'write:jira-work', 'read:graph:issue:jira', 'read:graph:user:atlassian']) {
+    assert.ok(manifest.permissions.scopes.includes(scope), scope);
+  }
+
+  for (const fn of manifest.modules.function) {
+    assert.ok(fn.key.length <= 23, fn.key);
+    const handler = fn.handler;
+    const file = `${handler.slice(0, handler.lastIndexOf('.'))}.js`;
+    assert.equal(existsSync(path.join(root, 'src', file)), true, file);
+  }
+
+  const actions = manifest.modules.action;
+  const getActions = actions.filter((action) => action.actionVerb === 'GET').map((action) => action.key);
+  const mcpTools = manifest.modules['rovo:mcp'][0].tools;
+  for (const tool of mcpTools) assert.ok(getActions.includes(tool), tool);
+  assert.equal(mcpTools.includes('draft-qi-action'), false);
+  assert.equal(mcpTools.includes('seed-incidents'), false);
+  assert.equal(actions.some((action) => action.key === 'draft-qi-action' && action.actionVerb === 'CREATE'), true);
+
+  const agent = manifest.modules['rovo:agent'][0];
+  for (const key of [...getActions, 'draft-qi-action']) assert.ok(agent.actions.includes(key), key);
+  for (const starter of agent.conversationStarters) assert.ok(starter.length <= 85, starter);
+  assert.ok(agent.name.length <= 30);
+
+  const skillTools = manifest.modules['rovo:skill'][0].dependencies.tools;
+  const skill = readFileSync(path.join(root, 'skills/clinical-incident-review/SKILL.md'), 'utf8');
+  const allowed = skill.match(/allowed-tools:\s*(.+)/)[1].trim().split(/\s+/);
+  assert.deepEqual(allowed, skillTools);
+  assert.equal(skill.match(/name:\s*(\S+)/)[1], 'clinical-incident-review');
+  assert.ok(existsSync(path.join(root, 'src/frontend/index.jsx')));
+  assert.ok(existsSync(path.join(root, 'src/frontend/macro-config.jsx')));
 });

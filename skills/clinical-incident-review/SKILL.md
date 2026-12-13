@@ -21,6 +21,9 @@ quality-improvement follow-up for incidents recorded in Jira.
    `get-safety-context`.
 6. Call `draft-qi-action` only after the user asks for a QI action, a follow-up, or a task.
    Name the category first. The tool recomputes the pattern. Do not send incident descriptions.
+   If an open QI issue already exists, tell the user its key instead of asking for another one.
+7. For a root-cause review, use the guided safety review skill. Do not write a comment until the
+   user confirms the factors and the actions.
 
 ## Output format
 - **Overview:** number of incidents, how many are open, how many open and high priority.

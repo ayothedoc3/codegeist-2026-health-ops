@@ -2,7 +2,9 @@
 
 The owner runs these steps. The coding agent does not have an Atlassian account. Nothing below asks you to paste a token into the repo, the README, or the Devpost text.
 
-Checked on 13 Dec 2026 with `@forge/cli` 16.1.0. `app.rovo` is **omitted** because that CLI's schema rejects it (`AppSchema` has no `rovo` property). The block to paste later is in [SPEC.md](SPEC.md). Scopes in this build are `read:jira-work`, `write:jira-work`, `read:graph:issue:jira`, and `read:graph:user:atlassian`. The last two are the Teamwork Graph scopes for `atlassianUserAssignedJiraWorkItems` (Jira work item, plus the user the query starts from). The stretch connector (milestone M8) is not in this build. The desk reads the curated query instead.
+Checked on 13 Dec 2026 with `@forge/cli` 16.1.0 and again against `@forge/manifest` 13.10.0. `app.rovo` is **omitted** because `AppSchema` still rejects it (`additionalProperties` is false and `rovo` is not a property). The block to paste later is in [SPEC.md](SPEC.md). Add it only after `npm run lint` accepts it, and before any deploy on or after 5 January 2027.
+
+Scopes in this build are `read:jira-work`, `write:jira-work`, `read:graph:issue:jira`, `read:graph:user:atlassian`, `read:space:confluence`, `read:page:confluence`, and `write:page:confluence`. The graph pair is for `atlassianUserAssignedJiraWorkItems`. The Confluence trio looks up a space, finds an existing report page, and creates the page as the current user. After pulling this build, run `forge install --upgrade` for Jira and again for Confluence before `forge deploy`, or **Create safety report** returns 403. The stretch connector (milestone M8) is not in this build. The desk reads the curated query instead.
 
 The app is **Health Ops** in `https://github.com/ayothedoc3/codegeist-2026-health-ops`. GitHub identity: `ayothedoc3`.
 

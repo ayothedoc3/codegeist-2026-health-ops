@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Heading, Lozenge, SectionMessage, Spinner, Stack, Text } from '@forge/react';
+import { Heading, Inline, Lozenge, SectionMessage, Spinner, Stack, Text } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { IssueKey } from './parts.jsx';
+import { QiDraftButton } from './qi-draft.jsx';
 
 function issueKeyFrom(context) {
   return context?.extension?.issue?.key || context?.extension?.issueKey || '';
@@ -11,8 +12,7 @@ const IssueContext = ({ context }) => {
   const issueKey = issueKeyFrom(context);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
-  const [drafting, setDrafting] = useState(false);
-  const [draft, setDraft] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -28,20 +28,7 @@ const IssueContext = ({ context }) => {
     return () => {
       cancelled = true;
     };
-  }, [issueKey]);
-
-  const draftAction = async () => {
-    setDrafting(true);
-    try {
-      const result = await invoke('draftQiAction', { category: data.category, days: 30 });
-      if (result?.ok) setDraft({ ok: true, text: `${result.key}: ${result.summary}` });
-      else setDraft({ ok: false, text: result?.error || 'The issue was not created.' });
-    } catch (err) {
-      setDraft({ ok: false, text: err?.message || 'The issue was not created.' });
-    } finally {
-      setDrafting(false);
-    }
-  };
+  }, [issueKey, reloadKey]);
 
   if (error) {
     return (
@@ -61,31 +48,27 @@ const IssueContext = ({ context }) => {
   }
 
   return (
-    <Stack space="space.150">
-      <Heading size="medium">Incident pattern</Heading>
+    <Stack space="space.150" alignInline="start">
+      <Heading size="small">{data.key}</Heading>
+      <Text>{data.summary}</Text>
       <Text>
-        {data.category} · last {data.days} days · {data.count} in this category
+        {data.key} is one of {data.count} {data.category} incidents in the last {data.days} days.
       </Text>
       <Lozenge appearance={data.recurring ? 'moved' : 'default'}>{data.recurring ? 'Recurring' : 'Not recurring'}</Lozenge>
       {data.siblingKeys.length > 0 ? (
-        <Stack space="space.050">
+        <Stack space="space.050" alignInline="start">
           <Text>Related keys</Text>
-          {data.siblingKeys.map((key) => (
-            <IssueKey key={key} issueKey={key} />
-          ))}
+          <Inline space="space.100" alignInline="start" shouldWrap>
+            {data.siblingKeys.map((key) => (
+              <IssueKey key={key} issueKey={key} />
+            ))}
+          </Inline>
         </Stack>
       ) : (
         <Text>No other {data.category} incidents in this window.</Text>
       )}
       {data.recurring && (
-        <Button appearance="primary" isDisabled={drafting} onClick={draftAction}>
-          {drafting ? 'Drafting QI action' : 'Draft QI action'}
-        </Button>
-      )}
-      {draft && (
-        <SectionMessage appearance={draft.ok ? 'success' : 'error'} title={draft.ok ? 'QI action drafted' : 'Could not draft the QI action'}>
-          <Text>{draft.text}</Text>
-        </SectionMessage>
+        <QiDraftButton category={data.category} days={data.days} onCreated={() => setReloadKey((value) => value + 1)} />
       )}
     </Stack>
   );

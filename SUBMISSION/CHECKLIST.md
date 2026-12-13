@@ -37,7 +37,7 @@ Identity on the form: Ayokunle Ademola-John, MD, MPH. GitHub `ayothedoc3`. [Ayot
 - [ ] `forge deploy`
 - [ ] `forge install` (or `forge install --demo-site`) for **Jira**.
 - [ ] Run install again for **Confluence** on the same site.
-- [ ] If a scope was added since the last install: `forge install --upgrade` on that environment.
+- [ ] This build adds `read:space:confluence`, `read:page:confluence`, and `write:page:confluence`. Run `forge install --upgrade` for Jira and again for Confluence, then `forge deploy`. Without the upgrade, **Create safety report** returns 403.
 - [ ] UI tweaks after this: `forge tunnel`.
 
 ## 6. Click-through

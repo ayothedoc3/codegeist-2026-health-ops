@@ -3,6 +3,7 @@
 export const INCIDENT_LABEL = 'clinical-incident';
 export const SAMPLE_LABEL = 'health-ops-sample';
 export const QI_LABEL = 'qi-action';
+export const QI_MARKER = 'health-ops-qi';
 export const CATEGORY_LABELS = [
   'medication',
   'falls',
@@ -153,7 +154,212 @@ export function buildQiIssue({ category, count, days, keys }) {
     summary: `QI action: review ${category} (${count} in ${windowDays} days)`,
     description,
     descriptionAdf: textToAdf(description),
-    labels: [QI_LABEL, category],
+    labels: [QI_LABEL, QI_MARKER, category],
+  };
+}
+
+export function buildOpenQiJql({ projectKey, category } = {}) {
+  if (category && !CATEGORY_LABELS.includes(category)) return null;
+  const clauses = [`(labels = "${QI_MARKER}" OR labels = "${QI_LABEL}")`, 'statusCategory != Done'];
+  if (category) clauses.unshift(`labels = "${category}"`);
+  const pk = safeProjectKey(projectKey);
+  if (pk) clauses.unshift(`project = "${pk}"`);
+  return `${clauses.join(' AND ')} ORDER BY created DESC`;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function utcDay(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+function startOfUtcWeek(value) {
+  const day = utcDay(value);
+  if (!day) return null;
+  const weekday = day.getUTCDay();
+  const diff = weekday === 0 ? 6 : weekday - 1;
+  day.setUTCDate(day.getUTCDate() - diff);
+  return day;
+}
+
+function weekLabel(monday) {
+  return `${monday.getUTCDate()} ${MONTHS[monday.getUTCMonth()]}`;
+}
+
+export function buildTrends(incidents, { days, now } = {}) {
+  const windowDays = clampDays(days);
+  const end = utcDay(now || Date.now());
+  if (!end) return { weeks: [], series: [], categories: [] };
+  const start = new Date(end);
+  start.setUTCDate(start.getUTCDate() - (windowDays - 1));
+  const first = startOfUtcWeek(start);
+  const last = startOfUtcWeek(end);
+  const weeks = [];
+  for (let cursor = new Date(first); cursor <= last; cursor.setUTCDate(cursor.getUTCDate() + 7)) {
+    weeks.push(new Date(cursor));
+  }
+  const present = new Set();
+  const counts = new Map();
+  for (const incident of incidents || []) {
+    const created = startOfUtcWeek(incident.created);
+    if (!created || created < first || created > last) continue;
+    const key = created.toISOString().slice(0, 10);
+    for (const label of incident.labels || []) {
+      if (!CATEGORY_LABELS.includes(label)) continue;
+      present.add(label);
+      const slot = `${key}|${label}`;
+      counts.set(slot, (counts.get(slot) || 0) + 1);
+    }
+  }
+  const categories = CATEGORY_LABELS.filter((label) => present.has(label));
+  const series = [];
+  const table = weeks.map((week) => {
+    const key = week.toISOString().slice(0, 10);
+    const row = { week: weekLabel(week) };
+    for (const category of categories) {
+      const count = counts.get(`${key}|${category}`) || 0;
+      row[category] = count;
+      series.push({ week: row.week, count, category });
+    }
+    return row;
+  });
+  return { weeks: table, series, categories };
+}
+
+export const LONDON_PROTOCOL_FACTORS = [
+  'Patient factors',
+  'Task and technology factors',
+  'Individual staff factors',
+  'Team factors',
+  'Work environment factors',
+  'Organisation and management factors',
+  'Institutional context factors',
+];
+
+export function buildReviewComment({ category, keys, factors, actions } = {}) {
+  const factorText = String(factors || '').trim();
+  const actionText = String(actions || '').trim();
+  if (!factorText || !actionText) {
+    return {
+      error: 'Confirm the contributing factors and the actions, with owners and due dates, before writing the review.',
+    };
+  }
+  if (factorText.length > 4000 || actionText.length > 4000) {
+    return { error: 'The review is too long to write as a comment.' };
+  }
+  const cat = CATEGORY_LABELS.includes(category) ? category : 'the pattern';
+  const keyList = String(keys || '')
+    .split(/[\s,]+/)
+    .filter((key) => /^[A-Z][A-Z0-9_]+-\d+$/i.test(key))
+    .map((key) => key.toUpperCase());
+  const lines = [
+    `Safety review for ${cat}, using London Protocol factor groups.`,
+    'This describes the process. It is not a finding about a person.',
+    keyList.length ? `Issue keys: ${keyList.join(', ')}` : '',
+    'Contributing factors',
+    factorText,
+    'Actions, owners, and due dates',
+    actionText,
+  ].filter(Boolean);
+  const text = lines.join('\n');
+  return { text, adf: textToAdf(text) };
+}
+
+function adfParagraph(text) {
+  const value = String(text || '').trim();
+  return { type: 'paragraph', content: value ? [{ type: 'text', text: value }] : [] };
+}
+
+function adfHeading(text) {
+  return { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: String(text) }] };
+}
+
+function adfCell(text, header) {
+  return {
+    type: header ? 'tableHeader' : 'tableCell',
+    attrs: {},
+    content: [adfParagraph(text)],
+  };
+}
+
+function adfRow(values, header) {
+  return { type: 'tableRow', content: values.map((value) => adfCell(value, header)) };
+}
+
+export function buildSafetyReport({ days, projectKey, patterns, trends, qiActions } = {}) {
+  const windowDays = clampDays(days);
+  const pk = safeProjectKey(projectKey);
+  const scope = pk || 'all projects';
+  const title = `Health Ops safety report: ${scope}, last ${windowDays} days`;
+  const stats = patterns || { total: 0, open: 0, openHighPriority: [], recurringPatterns: [] };
+  const weekRows = trends?.weeks || [];
+  const categories = trends?.categories || [];
+  const actions = qiActions || [];
+  const lines = [
+    title,
+    `${pk ? `Project ${pk}` : 'All projects you can view'}. Last ${windowDays} days. Counts come from issues labelled clinical-incident.`,
+    `Total ${stats.total || 0}. Open ${stats.open || 0}. Open high priority ${(stats.openHighPriority || []).length}.`,
+    'Patterns',
+    ...(stats.recurringPatterns || []).map((pattern) => `${pattern.category}: ${pattern.count} (${(pattern.keys || []).join(', ')})`),
+    (stats.recurringPatterns || []).length ? '' : 'No category has 3 or more incidents in this window.',
+    'Open high priority',
+    ...(stats.openHighPriority || []).map((item) => `${item.key}: ${item.summary} (${item.priority || 'None'})`),
+    (stats.openHighPriority || []).length ? '' : 'None.',
+    'Trend',
+    ...weekRows.map((row) => categories.map((category) => `${row.week} ${category} ${row[category] || 0}`).join('; ')),
+    'QI actions',
+    ...actions.map((action) => `${action.key}: ${action.summary}`),
+    actions.length ? '' : 'No open QI action in this scope.',
+  ];
+  const content = [
+    { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: title }] },
+    adfParagraph(lines[1]),
+    adfHeading('Period summary'),
+    adfParagraph(lines[2]),
+    adfHeading('Patterns'),
+  ];
+  if ((stats.recurringPatterns || []).length) {
+    for (const pattern of stats.recurringPatterns) {
+      content.push(adfParagraph(`${pattern.category}: ${pattern.count} incidents. Keys: ${(pattern.keys || []).join(', ')}`));
+    }
+  } else {
+    content.push(adfParagraph('No category has 3 or more incidents in this window.'));
+  }
+  content.push(adfHeading('Open high priority'));
+  if ((stats.openHighPriority || []).length) {
+    for (const item of stats.openHighPriority) {
+      content.push(adfParagraph(`${item.key}: ${item.summary} (${item.priority || 'None'})`));
+    }
+  } else {
+    content.push(adfParagraph('None.'));
+  }
+  content.push(adfHeading('Trend'));
+  if (weekRows.length && categories.length) {
+    content.push({
+      type: 'table',
+      attrs: { isNumberColumnEnabled: false, layout: 'default' },
+      content: [
+        adfRow(['Week', ...categories], true),
+        ...weekRows.map((row) => adfRow([row.week, ...categories.map((category) => row[category] || 0)])),
+      ],
+    });
+  } else {
+    content.push(adfParagraph('No dated incidents in this window.'));
+  }
+  content.push(adfHeading('QI actions'));
+  if (actions.length) {
+    for (const action of actions) {
+      content.push(adfParagraph(`${action.key}: ${action.summary} (${action.status || 'Open'})`));
+    }
+  } else {
+    content.push(adfParagraph('No open QI action in this scope.'));
+  }
+  return {
+    title,
+    text: lines.filter((line) => line !== '').join('\n'),
+    adf: { type: 'doc', version: 1, content },
   };
 }
 

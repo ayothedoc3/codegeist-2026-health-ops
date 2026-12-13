@@ -4,6 +4,7 @@ import {
   ButtonGroup,
   DynamicTable,
   Heading,
+  HelperMessage,
   Inline,
   Label,
   Lozenge,
@@ -14,8 +15,10 @@ import {
   Textfield,
   Box,
 } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { invoke, router } from '@forge/bridge';
 import { CountLozenges, IssueKey, fieldValue, priorityAppearance } from './parts.jsx';
+import { QiDraftButton } from './qi-draft.jsx';
+import { Trends } from './trends.jsx';
 
 const WINDOWS = [7, 30, 90];
 
@@ -25,8 +28,10 @@ const Desk = () => {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState(null);
-  const [drafting, setDrafting] = useState('');
   const [seeding, setSeeding] = useState(false);
+  const [spaceKey, setSpaceKey] = useState('');
+  const [reporting, setReporting] = useState(false);
+  const [report, setReport] = useState(null);
 
   const load = useCallback(async (nextDays, nextKey) => {
     setLoading(true);
@@ -62,7 +67,7 @@ const Desk = () => {
 
   const seed = async () => {
     if (!projectKey.trim()) {
-      setBanner({ appearance: 'warning', title: 'Project key needed', text: 'Enter a project key such as PSI, then load the sample ward.' });
+      setBanner({ appearance: 'warning', title: 'Project key needed', text: 'Enter a project key such as HOPS, then load the sample ward.' });
       return;
     }
     setSeeding(true);
@@ -93,23 +98,34 @@ const Desk = () => {
     }
   };
 
-  const draft = async (category) => {
-    setDrafting(category);
+  const publishReport = async (allowAnother) => {
+    if (!spaceKey.trim()) {
+      setBanner({ appearance: 'warning', title: 'Space key needed', text: 'Enter a Confluence space key such as QS.' });
+      return;
+    }
+    setReporting(true);
+    setReport(null);
     try {
-      const result = await invoke('draftQiAction', {
-        category,
+      const result = await invoke('createSafetyReport', {
         days,
         projectKey: projectKey.trim() || undefined,
+        spaceKey: spaceKey.trim(),
+        allowAnother: Boolean(allowAnother),
       });
-      if (result?.ok) {
-        setBanner({ appearance: 'success', title: 'QI action drafted', text: `${result.key}: ${result.summary}` });
-      } else {
-        setBanner({ appearance: 'error', title: 'Could not draft the QI action', text: result?.error || 'The issue was not created.' });
+      if (!result?.ok) {
+        setBanner({ appearance: 'error', title: 'Could not create the safety report', text: result?.error || 'The page was not created.' });
+        return;
       }
+      setReport(result);
+      setBanner({
+        appearance: 'success',
+        title: result.existing ? 'Safety report already exists' : 'Safety report created',
+        text: result.title || 'The Confluence page is ready.',
+      });
     } catch (error) {
-      setBanner({ appearance: 'error', title: 'Could not draft the QI action', text: error?.message || 'The issue was not created.' });
+      setBanner({ appearance: 'error', title: 'Could not create the safety report', text: error?.message || 'The page was not created.' });
     } finally {
-      setDrafting('');
+      setReporting(false);
     }
   };
 
@@ -146,8 +162,15 @@ const Desk = () => {
             </Button>
           ))}
         </ButtonGroup>
-        <Label labelFor="project-key">Project key</Label>
-        <Textfield id="project-key" value={projectKey} placeholder="PSI" onChange={(event) => setProjectKey(fieldValue(event).toUpperCase())} />
+        <Stack space="space.050">
+          <Label labelFor="project-key">Project key</Label>
+          <Textfield id="project-key" value={projectKey} placeholder="HOPS" onChange={(event) => setProjectKey(fieldValue(event).toUpperCase())} />
+          <HelperMessage>
+            {projectKey.trim()
+              ? `Showing project ${projectKey.trim().toUpperCase()} only. Refresh to apply it.`
+              : 'Blank includes every project you can view.'}
+          </HelperMessage>
+        </Stack>
         <Button onClick={() => load(days, projectKey)}>Refresh</Button>
         <Button appearance="primary" isDisabled={seeding} onClick={seed}>
           {seeding ? 'Loading sample ward' : 'Load sample ward'}
@@ -164,7 +187,7 @@ const Desk = () => {
 
       {data?.projectKeyIgnored && (
         <SectionMessage appearance="warning" title="Project key ignored">
-          <Text>Project keys look like PSI. The desk is showing every project you can view.</Text>
+          <Text>Project keys look like HOPS. The desk is showing every project you can view.</Text>
         </SectionMessage>
       )}
 
@@ -174,7 +197,9 @@ const Desk = () => {
             <CountLozenges patterns={patterns} />
           </Inline>
           <Text>
-            {data.projectKey ? `Project ${data.projectKey}. ` : 'All projects you can view. '}
+            {data.projectKey
+              ? `Limited to project ${data.projectKey}. `
+              : 'No project key is set, so this is every project you can view. '}
             Last {data.days} days.
             {patterns.openHighPriority.length > 0
               ? ` Open high priority: ${patterns.openHighPriority.map((item) => item.key).join(', ')}.`
@@ -198,9 +223,12 @@ const Desk = () => {
                           {incident.key} · {incident.summary} · {incident.priority || 'None'} · {incident.status || 'Unknown'}
                         </Text>
                       ))}
-                      <Button appearance="primary" isDisabled={drafting === pattern.category} onClick={() => draft(pattern.category)}>
-                        {drafting === pattern.category ? 'Drafting QI action' : 'Draft QI action'}
-                      </Button>
+                      <QiDraftButton
+                        category={pattern.category}
+                        days={days}
+                        projectKey={projectKey.trim()}
+                        onCreated={() => load(days, projectKey)}
+                      />
                     </Stack>
                   </Box>
                 );
@@ -236,12 +264,60 @@ const Desk = () => {
             />
           )}
 
+          <Trends trends={data.trends} patterns={patterns} />
+          <QiList actions={data.qiActions} />
+          <ReportSection
+            spaceKey={spaceKey}
+            setSpaceKey={setSpaceKey}
+            reporting={reporting}
+            report={report}
+            onCreate={publishReport}
+          />
           <GraphSection graph={data.graph} />
         </Stack>
       )}
     </Stack>
   );
 };
+
+function QiList({ actions }) {
+  if (!actions?.length) return null;
+  return (
+    <Stack space="space.100" alignInline="start">
+      <Heading size="medium">Open QI actions</Heading>
+      {actions.map((action) => (
+        <Text key={action.key}>
+          {action.key} · {action.category || 'uncategorised'} · {action.summary}
+        </Text>
+      ))}
+    </Stack>
+  );
+}
+
+function ReportSection({ spaceKey, setSpaceKey, reporting, report, onCreate }) {
+  return (
+    <Stack space="space.100" alignInline="start">
+      <Heading size="medium">Safety report</Heading>
+      <Text>Creates a Confluence page with the period summary, patterns, high-priority items, the trend table, and open QI actions.</Text>
+      <Label labelFor="space-key">Confluence space key</Label>
+      <Textfield id="space-key" value={spaceKey} placeholder="QS" onChange={(event) => setSpaceKey(fieldValue(event).toUpperCase())} />
+      <HelperMessage>One click creates the page in this space, as you.</HelperMessage>
+      <Button appearance="primary" isDisabled={reporting} onClick={() => onCreate(false)}>
+        {reporting ? 'Creating safety report' : 'Create safety report'}
+      </Button>
+      {report?.existing && (
+        <Button appearance="subtle" onClick={() => onCreate(true)}>
+          Create another
+        </Button>
+      )}
+      {report?.url && (
+        <Button appearance="subtle" onClick={() => router.open(report.url)}>
+          Open report
+        </Button>
+      )}
+    </Stack>
+  );
+}
 
 function GraphSection({ graph }) {
   return (

@@ -17,17 +17,19 @@ Health Ops does that preparation inside Jira and Confluence. The decision it sup
 1. Open **Jira → Apps → Health Ops**.
 2. Enter a project key and click **Load sample ward**. The app creates ten synthetic issues, labelled `clinical-incident` and `health-ops-sample`, and assigns them to you. Running it again skips summaries that already exist.
 3. Read **Total**, **Open**, and **Open high priority**. A category with 3 or more incidents is a recurring card. The sample ward has a medication card and an open high-priority count that is lower than the total.
-4. Click **Draft QI action**. The new issue summary is `QI action: review medication (N in 30 days)`. The description has the category, the window, the count, and the issue keys. Incident write-ups stay on the original issues.
-5. Open a sample incident. The **Incident pattern** panel says whether that category is recurring and lists the sibling keys. The same draft button is there. Any other issue gets a short explanation of the label, not an error.
-6. In Confluence, insert **Safety huddle brief**. It shows the same counts for the last 30 days. Edit the macro to choose 7, 30, or 90 days and an optional project key. Jira and Confluence need to be on the same site.
-7. In Rovo Chat, ask the **Clinical Incident Reviewer**: "Are there recurring incident patterns we should investigate?" The agent can list incidents, compute patterns, open one issue, read Teamwork Graph context, and draft a QI action only when you ask. **Health Ops MCP** exposes the four read tools and does not expose the create action.
-8. On the desk, **Assigned to you in Teamwork Graph** shows which of your assigned Jira work items are clinical incidents in the window. If the query is unavailable, the counts and the table stay.
+4. Read the **Trend** chart (incidents per week by category) and the priority chart. A blank project key means every project you can view. The field says so before you refresh.
+5. Click **Draft QI action**. A confirm step shows the title, the description, and the linked keys before anything is created. If an open QI issue already has the labels `health-ops-qi` and the category, the step offers to open that issue instead. After you create one, the desk reloads the totals, the table, and the open QI list.
+6. Open a sample incident. The panel title stays **Incident pattern**. The body names the issue, for example `HOPS-1 is one of 4 medication incidents in the last 30 days`, and the related keys sit on the left. Any other issue gets a short explanation of the label, not an error.
+7. In Rovo Chat, ask the **Clinical Incident Reviewer** to walk through a root-cause review of the medication pattern. The guided skill uses the London Protocol factor groups. It writes a comment only after you confirm the factors and the actions. **Health Ops MCP** still exposes only the four read tools. Creating a QI issue and writing a review comment stay off MCP.
+8. On the desk, enter a Confluence space key and click **Create safety report**. The page has the period summary, patterns, high-priority items, the trend table, and open QI actions. A page with the same title is opened instead of duplicated.
+9. In Confluence, insert **Safety huddle brief**. It shows the same counts for the last 30 days. Edit the macro to choose 7, 30, or 90 days and an optional project key. Jira and Confluence need to be on the same site.
+10. **Assigned to you in Teamwork Graph** shows which of your assigned Jira work items are clinical incidents in the window. If the query is unavailable, the counts and the table stay.
 
-`app.rovo` is omitted because Forge CLI 16.1.0 rejects that property; the block to add when a newer CLI accepts it is in [PLAN/SPEC.md](PLAN/SPEC.md).
+`app.rovo` is still omitted. Rechecked 13 Dec 2026 against `@forge/manifest` 13.10.0: `AppSchema` sets `additionalProperties` to false and does not define `rovo`. The block to paste when `npm run lint` accepts it is in [PLAN/SPEC.md](PLAN/SPEC.md). Add it before any deploy on or after 5 January 2027.
 
 ## Interface
 
-These are layout mocks of the UI Kit screens, rendered from the same copy the app shows. They are not a capture of a logged-in Atlassian site. This environment has no Atlassian account, so the live screens appear after `forge install`.
+These are layout mocks of the first UI Kit screens. They predate the confirm step, the trend chart, and the safety-report button. They are not a capture of a logged-in Atlassian site. The live screens appear after the next `forge deploy`.
 
 ![Safety desk mock: medication pattern, open high-priority count, and draft button](docs/images/safety-desk.png)
 
@@ -45,9 +47,9 @@ UI Kit, `render: native`. One resolver serves the Jira desk, the issue context, 
 | Sample ward rows, shared with the CSV | `src/sample-catalog.js` and `sample-data/incidents.csv` |
 | Jira search, issue create, Teamwork Graph query | `src/jira.js` |
 | Rovo action handlers | `src/actions/incidents.js` |
-| UI resolver (`getDashboard`, `getIssueContext`, `seedSampleWard`, `draftQiAction`) | `src/resolvers/index.js` |
-| Desk, issue context, huddle brief | `src/frontend/` |
-| Agent prompt and skill | `resources/prompts/clinical-incident-reviewer.txt`, `skills/clinical-incident-review/SKILL.md` |
+| UI resolver (`getDashboard`, `getIssueContext`, `seedSampleWard`, `previewQiAction`, `draftQiAction`, `createSafetyReport`) | `src/resolvers/index.js` |
+| Desk, issue context, huddle brief, QI confirm, trends | `src/frontend/` |
+| Agent prompt and skills | `resources/prompts/clinical-incident-reviewer.txt`, `skills/clinical-incident-review/SKILL.md`, `skills/guided-safety-review/SKILL.md` |
 
 Jira is the system of record. The app does not store incident text in Forge storage.
 
@@ -63,12 +65,17 @@ Install on **Jira** and **Confluence** on the same site.
 
 | Scope | Why |
 | --- | --- |
-| `read:jira-work` | Search, the current user, and project issue types |
-| `write:jira-work` | Sample issues, the QI issue, and Relates links |
+| `read:jira-work` | Search incidents and read project issue types |
+| `write:jira-work` | Sample issues, the QI issue, Relates links, and the review comment |
 | `read:graph:issue:jira` | The curated query returns Jira work items |
 | `read:graph:user:atlassian` | The query starts from the current user |
+| `read:space:confluence` | Turn the space key you type into a space id (`GET /wiki/api/v2/spaces`) |
+| `read:page:confluence` | Find a report page with the same title so a second click can open it |
+| `write:page:confluence` | Create the safety report as you (`POST /wiki/api/v2/pages`) |
 
-The graph scopes are the ones named on [Teamwork Graph scopes](https://developer.atlassian.com/platform/teamwork-graph/scopes/) for `atlassianUserAssignedJiraWorkItems`. A missing graph scope comes back empty rather than as an error. After any scope change, run `forge install --upgrade`.
+The graph scopes are the ones named on [Teamwork Graph scopes](https://developer.atlassian.com/platform/teamwork-graph/scopes/) for `atlassianUserAssignedJiraWorkItems`. A missing graph scope comes back empty rather than as an error. The Confluence scopes are the v2 scopes for those three calls. The page is created as the current user, so Confluence still checks that person's permission to create a page in the space.
+
+This build adds the three Confluence scopes. After you pull it, run `forge install --upgrade` once for Jira and once for Confluence, then `forge deploy`. The upgrade consent screen is what grants the new scopes. A deploy without the upgrade leaves **Create safety report** returning HTTP 403.
 
 ## Run it
 
@@ -103,7 +110,7 @@ Demo narration: [PLAN/DEMO_SCRIPT.md](PLAN/DEMO_SCRIPT.md) (about five minutes) 
 
 ## Tests
 
-`npm test` covers JQL, unsafe project keys, the day clamp, Abandoned versus exact closed names, the recurrence threshold, the QI text, the sample catalog, the issue-context view model, the graph overlap and unavailable result, the prompt rules, and the manifest (function keys of 23 characters or fewer, MCP limited to GET actions, `draft-qi-action` absent from MCP).
+`npm test` covers JQL, unsafe project keys, the day clamp, Abandoned versus exact closed names, the recurrence threshold, the QI text and the open-QI query, weekly trend buckets, the review comment and the report text, the sample catalog, the issue-context view model, the graph overlap and unavailable result, the prompt rules, the resolver load, and the manifest (function keys of 23 characters or fewer, MCP limited to GET actions, `draft-qi-action` and `record-safety-review` absent from MCP).
 
 Anything that calls Jira or Teamwork Graph is checked on the developer site after install. There is no Atlassian account in this environment.
 

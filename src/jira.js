@@ -5,10 +5,15 @@ import {
   adfToText,
   analysePatterns,
   buildIncidentJql,
+  buildOpenQiJql,
   buildQiIssue,
+  buildReviewComment,
+  buildSafetyReport,
+  buildTrends,
   CATEGORY_LABELS,
   idInJql,
   interpretAssignedWork,
+  isClosedStatus,
   overlapKeys,
   presentIssue,
   projectKeyFromIssueKey,
@@ -243,7 +248,7 @@ async function linkRelates(newKey, sourceKeys) {
   }
 }
 
-export async function draftQiIssue({ category, days, projectKey } = {}) {
+async function recurringPattern({ category, days, projectKey }) {
   if (!CATEGORY_LABELS.includes(category)) {
     return { error: 'Choose a category such as medication, falls, or documentation.' };
   }
@@ -254,18 +259,84 @@ export async function draftQiIssue({ category, days, projectKey } = {}) {
   }
   const pk = safeProjectKey(projectKey) || projectKeyFromIssueKey(pattern.keys[0]);
   if (!pk) return { error: 'Enter a project key so the QI action has a project.' };
-  const issueType = await resolveIssueType(pk);
+  return { pattern, projectKey: pk };
+}
+
+export async function findOpenQi({ projectKey, category } = {}) {
+  const jql = buildOpenQiJql({ projectKey, category });
+  if (!jql) return null;
+  const issues = await searchJql(jql, ['summary', 'status', 'labels'], 5);
+  const open = issues.map(presentIssue).find((issue) => !isClosedStatus(issue.status));
+  return open ? { key: open.key, summary: open.summary, status: open.status } : null;
+}
+
+export async function fetchOpenQiActions({ projectKey } = {}) {
+  try {
+    const jql = buildOpenQiJql({ projectKey });
+    const issues = await searchJql(jql, ['summary', 'status', 'labels'], 20);
+    return issues.map((issue) => ({
+      key: issue.key,
+      summary: issue.fields?.summary || '',
+      status: issue.fields?.status?.name || '',
+      category: (issue.fields?.labels || []).find((label) => CATEGORY_LABELS.includes(label)) || null,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function previewQiIssue({ category, days, projectKey } = {}) {
+  const ready = await recurringPattern({ category, days, projectKey });
+  if (ready.error) return ready;
+  const existing = await findOpenQi({ projectKey: ready.projectKey, category });
+  const qi = buildQiIssue({
+    category,
+    count: ready.pattern.count,
+    days,
+    keys: ready.pattern.keys,
+  });
+  return {
+    category,
+    summary: qi.summary,
+    description: qi.description,
+    keys: ready.pattern.keys,
+    projectKey: ready.projectKey,
+    existing,
+  };
+}
+
+export async function draftQiIssue({ category, days, projectKey, allowDuplicate } = {}) {
+  const ready = await recurringPattern({ category, days, projectKey });
+  if (ready.error) return ready;
+  const existing = await findOpenQi({ projectKey: ready.projectKey, category });
+  const qi = buildQiIssue({
+    category,
+    count: ready.pattern.count,
+    days,
+    keys: ready.pattern.keys,
+  });
+  if (existing && !allowDuplicate) {
+    return {
+      created: false,
+      existing: true,
+      key: existing.key,
+      summary: existing.summary,
+      description: qi.description,
+      keys: ready.pattern.keys,
+      projectKey: ready.projectKey,
+    };
+  }
+  const issueType = await resolveIssueType(ready.projectKey);
   if (!issueType) return { error: 'This project has no usable issue type. No issue was created.' };
-  const qi = buildQiIssue({ category, count: pattern.count, days, keys: pattern.keys });
   const data = await createIssue({
-    project: { key: pk },
+    project: { key: ready.projectKey },
     summary: qi.summary,
     description: qi.descriptionAdf,
     issuetype: { id: issueType.id },
     labels: qi.labels,
   });
-  await linkRelates(data.key, pattern.keys);
-  return { key: data.key, summary: qi.summary };
+  await linkRelates(data.key, ready.pattern.keys);
+  return { created: true, existing: false, key: data.key, summary: qi.summary };
 }
 
 export async function fetchIncidentDetails(issueKey) {
@@ -326,4 +397,127 @@ export async function readSafetyContext(params = {}) {
   } catch (error) {
     return { available: false, reason: publicError(error) };
   }
+}
+
+export async function recordSafetyReview({ issueKey, category, keys, factors, actions } = {}) {
+  const built = buildReviewComment({ category, keys, factors, actions });
+  if (built.error) return built;
+  if (!/^[A-Z][A-Z0-9_]+-\d+$/i.test(issueKey || '')) {
+    return { error: 'Provide an issue key such as HOPS-12.' };
+  }
+  const key = issueKey.toUpperCase();
+  const response = await api.asUser().requestJira(route`/rest/api/3/issue/${key}/comment`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: built.adf }),
+  });
+  if (!response.ok) {
+    await readBody(response);
+    return { error: `Could not comment on ${key} (HTTP ${response.status}).` };
+  }
+  return { key, commented: true };
+}
+
+function pageUrl(data) {
+  const links = data?._links || {};
+  const base = typeof links.base === 'string' ? links.base.replace(/\/$/, '') : '';
+  const webui = typeof links.webui === 'string' ? links.webui : '';
+  if (base && webui) return `${base}${webui.startsWith('/') ? '' : '/'}${webui}`;
+  return webui;
+}
+
+function escapeHtml(text) {
+  return String(text || '').replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch]);
+}
+
+async function findSpace(spaceKey) {
+  const response = await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?keys=${spaceKey}&limit=1`);
+  if (!response.ok) return { error: `Could not read Confluence space ${spaceKey} (HTTP ${response.status}).` };
+  const data = await response.json();
+  const space = (data.results || [])[0];
+  if (!space?.id) return { error: `No Confluence space ${spaceKey} was found, or you cannot view it.` };
+  return { id: String(space.id), key: space.key || spaceKey };
+}
+
+async function findReportPage(spaceId, title) {
+  const response = await api.asUser().requestConfluence(
+    route`/wiki/api/v2/pages?space-id=${spaceId}&title=${title}&limit=1`,
+  );
+  if (!response.ok) return null;
+  const data = await response.json();
+  const page = (data.results || [])[0];
+  if (!page?.id) return null;
+  const summary = { id: String(page.id), title: page.title || title, url: pageUrl(page) };
+  if (summary.url) return summary;
+  const detail = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${summary.id}`);
+  if (!detail.ok) return summary;
+  const body = await detail.json();
+  return { id: summary.id, title: body.title || summary.title, url: pageUrl(body) };
+}
+
+async function postReportPage(spaceId, report) {
+  const adf = await api.asUser().requestConfluence(route`/wiki/api/v2/pages`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      spaceId,
+      status: 'current',
+      title: report.title,
+      body: { representation: 'atlas_doc_format', value: JSON.stringify(report.adf) },
+    }),
+  });
+  if (adf.ok) return { ok: true, data: await adf.json() };
+  await readBody(adf);
+  const storage = report.text
+    .split('\n')
+    .map((line) => `<p>${escapeHtml(line) || ' '}</p>`)
+    .join('');
+  const plain = await api.asUser().requestConfluence(route`/wiki/api/v2/pages`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      spaceId,
+      status: 'current',
+      title: report.title,
+      body: { representation: 'storage', value: storage },
+    }),
+  });
+  if (plain.ok) return { ok: true, data: await plain.json() };
+  await readBody(plain);
+  return { ok: false, status: plain.status || adf.status };
+}
+
+export async function createSafetyReport({ days, projectKey, spaceKey, allowAnother } = {}) {
+  const spaceKeySafe = safeProjectKey(spaceKey);
+  if (!spaceKeySafe) return { error: 'Enter a Confluence space key such as QS.' };
+  let incidents;
+  try {
+    incidents = (await fetchIncidents({ days, projectKey })).incidents;
+  } catch (error) {
+    return { error: publicError(error) };
+  }
+  const patterns = analysePatterns(incidents);
+  const trends = buildTrends(incidents, { days });
+  const qiActions = await fetchOpenQiActions({ projectKey });
+  const pk = safeProjectKey(projectKey);
+  let report = buildSafetyReport({ days, projectKey: pk, patterns, trends, qiActions });
+  if (allowAnother) {
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    report = { ...report, title: `${report.title} · ${stamp} UTC` };
+  }
+  const space = await findSpace(spaceKeySafe);
+  if (space.error) return space;
+  if (!allowAnother) {
+    const existing = await findReportPage(space.id, report.title);
+    if (existing) return { created: false, existing: true, ...existing };
+  }
+  const posted = await postReportPage(space.id, report);
+  if (!posted.ok) return { error: `Could not create the Confluence page (HTTP ${posted.status}).` };
+  return {
+    created: true,
+    existing: false,
+    id: String(posted.data.id || ''),
+    title: posted.data.title || report.title,
+    url: pageUrl(posted.data),
+  };
 }

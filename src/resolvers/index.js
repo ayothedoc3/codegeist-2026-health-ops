@@ -16,8 +16,17 @@ function resolveResolverClass(mod) {
 }
 
 export const Resolver = resolveResolverClass(resolverModule);
-import { draftQiAction, getClinicalIncidents, getIncidentDetails, getSafetyContext, seedSampleWard } from '../actions/incidents.js';
-import { analysePatterns, buildIssueContextView, clampDays, safeProjectKey } from '../incidents.js';
+import {
+  draftQiAction,
+  getClinicalIncidents,
+  getIncidentDetails,
+  getSafetyContext,
+  listQiActions,
+  previewQiAction,
+  publishSafetyReport,
+  seedSampleWard,
+} from '../actions/incidents.js';
+import { analysePatterns, buildIssueContextView, buildTrends, clampDays, safeProjectKey } from '../incidents.js';
 
 const resolver = new Resolver();
 
@@ -33,15 +42,19 @@ resolver.define('getDashboard', async ({ payload, context }) => {
   const failed = rejected(list, 'Jira search failed.');
   if (failed) return failed;
   const graph = await getSafetyContext(params, context);
+  const qi = await listQiActions(params);
   const requested = typeof payload?.projectKey === 'string' ? payload.projectKey.trim() : '';
+  const days = clampDays(payload?.days);
   return {
     ok: true,
     jql: list.jql,
-    days: clampDays(payload?.days),
+    days,
     projectKey: safeProjectKey(payload?.projectKey),
     projectKeyIgnored: Boolean(requested && !safeProjectKey(payload?.projectKey)),
     incidents: list.incidents,
     patterns: analysePatterns(list.incidents),
+    trends: buildTrends(list.incidents, { days }),
+    qiActions: qi?.qiActions || [],
     graph,
   };
 });
@@ -74,9 +87,23 @@ resolver.define('seedSampleWard', async ({ payload, context }) => {
   return { ok: true, ...result };
 });
 
+resolver.define('previewQiAction', async ({ payload }) => {
+  const result = await previewQiAction(payload || {});
+  const failed = rejected(result, 'Could not prepare the QI draft.');
+  if (failed) return failed;
+  return { ok: true, ...result };
+});
+
 resolver.define('draftQiAction', async ({ payload }) => {
   const result = await draftQiAction(payload || {});
   const failed = rejected(result, 'Could not draft the QI action.');
+  if (failed) return failed;
+  return { ok: true, ...result };
+});
+
+resolver.define('createSafetyReport', async ({ payload }) => {
+  const result = await publishSafetyReport(payload || {});
+  const failed = rejected(result, 'Could not create the safety report.');
   if (failed) return failed;
   return { ok: true, ...result };
 });

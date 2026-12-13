@@ -13,7 +13,7 @@ modules:
   jira:issueContext:
     - key: incident-context
       title: Incident pattern
-      label: Incident pattern
+      label: Category and related keys
       resource: frontend
       render: native
       resolver:
@@ -46,6 +46,8 @@ modules:
       handler: actions/incidents.getSafetyContext
     - key: seed-incidents
       handler: actions/incidents.seedSampleWard
+    - key: record-review
+      handler: actions/incidents.recordReview
   action:
     - key: get-clinical-incidents
       name: Get clinical incidents
@@ -62,7 +64,7 @@ modules:
           title: Project key
           type: string
           required: false
-          description: Restrict to one Jira project key, for example PSI.
+          description: Restrict to one Jira project key, for example HOPS.
     - key: get-incident-patterns
       name: Get incident patterns
       function: patterns
@@ -89,7 +91,7 @@ modules:
           title: Issue key
           type: string
           required: true
-          description: The Jira issue key of the incident, for example PSI-12.
+          description: The Jira issue key of the incident, for example HOPS-12.
     - key: get-safety-context
       name: Get safety context
       function: graph-context
@@ -127,6 +129,42 @@ modules:
           type: string
           required: false
           description: Project that will hold the QI issue. Inferred from the incident keys when omitted.
+        allowDuplicate:
+          title: Create another
+          type: boolean
+          required: false
+          description: Set true only when the user asks for a second QI issue after an open one already exists.
+    - key: record-safety-review
+      name: Record safety review
+      function: record-review
+      actionVerb: CREATE
+      description: Write a confirmed London Protocol review as a Jira comment. Call only after the user confirms the factors and the actions.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The QI issue or incident that should receive the comment, for example HOPS-12.
+        category:
+          title: Category
+          type: string
+          required: false
+          description: Category label, for example medication.
+        keys:
+          title: Issue keys
+          type: string
+          required: false
+          description: Related incident keys, separated by commas.
+        factors:
+          title: Contributing factors
+          type: string
+          required: true
+          description: The factor notes the user confirmed. Use London Protocol headings. Do not name staff.
+        actions:
+          title: Actions
+          type: string
+          required: true
+          description: Actions with an owner role and a due date, as the user confirmed them.
   rovo:agent:
     - key: health-ops-agent
       name: Clinical Incident Reviewer
@@ -137,14 +175,17 @@ modules:
         - Are there recurring incident patterns we should investigate?
         - Which high-priority incidents are still open?
         - Draft a QI action for the recurring category
+        - Walk through a root-cause review of the recurring pattern
       actions:
         - get-clinical-incidents
         - get-incident-patterns
         - get-incident-details
         - get-safety-context
         - draft-qi-action
+        - record-safety-review
       skills:
         - clinical-incident-review
+        - guided-safety-review
   rovo:skill:
     - key: clinical-incident-review
       source:
@@ -156,6 +197,14 @@ modules:
           - get-incident-details
           - get-safety-context
           - draft-qi-action
+    - key: guided-safety-review
+      source:
+        dir: skills/guided-safety-review
+      dependencies:
+        tools:
+          - get-incident-patterns
+          - get-incident-details
+          - record-safety-review
   rovo:mcp:
     - key: health-ops-mcp
       name: Health Ops MCP
@@ -177,6 +226,9 @@ permissions:
     - write:jira-work
     - read:graph:issue:jira
     - read:graph:user:atlassian
+    - read:space:confluence
+    - read:page:confluence
+    - write:page:confluence
 app:
   runtime:
     name: nodejs26.x

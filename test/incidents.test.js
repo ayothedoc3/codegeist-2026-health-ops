@@ -10,7 +10,11 @@ import {
   analysePatterns,
   buildIncidentJql,
   buildIssueContextView,
+  buildOpenQiJql,
   buildQiIssue,
+  buildReviewComment,
+  buildSafetyReport,
+  buildTrends,
   clampDays,
   idInJql,
   interpretAssignedWork,
@@ -109,7 +113,60 @@ test('QI description uses category, count, window, and keys, and drops source de
   assert.match(qi.description, /Review the process in the next safety huddle/);
   assert.equal(qi.description.includes('Oral medication'), false);
   assert.equal(qi.description.includes('shift handover'), false);
-  assert.deepEqual(qi.labels, ['qi-action', 'medication']);
+  assert.deepEqual(qi.labels, ['qi-action', 'health-ops-qi', 'medication']);
+  assert.equal(
+    buildOpenQiJql({ projectKey: 'hops', category: 'medication' }),
+    'project = "HOPS" AND labels = "medication" AND (labels = "health-ops-qi" OR labels = "qi-action") AND statusCategory != Done ORDER BY created DESC',
+  );
+  assert.equal(buildOpenQiJql({ category: 'not-a-category' }), null);
+});
+
+test('weekly trend buckets incidents by category and drops dates outside the window', () => {
+  const trends = buildTrends(
+    [
+      { created: '2026-12-01T10:00:00.000Z', labels: ['medication'] },
+      { created: '2026-12-02T10:00:00.000Z', labels: ['medication'] },
+      { created: '2026-12-08T10:00:00.000Z', labels: ['falls'] },
+      { created: '2026-10-01T10:00:00.000Z', labels: ['equipment'] },
+    ],
+    { days: 30, now: '2026-12-13T00:00:00.000Z' },
+  );
+  assert.equal(trends.categories.includes('equipment'), false);
+  const medication = trends.series.find((point) => point.week === '30 Nov' && point.category === 'medication');
+  const falls = trends.series.find((point) => point.week === '7 Dec' && point.category === 'falls');
+  assert.equal(medication.count, 2);
+  assert.equal(falls.count, 1);
+});
+
+test('safety review and report stay on confirmed text and keys', () => {
+  const missing = buildReviewComment({ factors: '', actions: 'Check the trolley' });
+  assert.match(missing.error, /Confirm the contributing factors/);
+  const review = buildReviewComment({
+    category: 'medication',
+    keys: 'HOPS-1, nope, HOPS-2',
+    factors: 'Task and technology: the trolley checklist is easy to skip.',
+    actions: 'Ward pharmacist reviews the checklist. Due 20 Dec.',
+  });
+  assert.match(review.text, /London Protocol/);
+  assert.match(review.text, /HOPS-1, HOPS-2/);
+  assert.equal(review.text.includes('nope'), false);
+  assert.equal(review.text.includes('patient name'), false);
+
+  const report = buildSafetyReport({
+    days: 30,
+    projectKey: 'hops',
+    patterns: {
+      total: 4,
+      open: 3,
+      openHighPriority: [{ key: 'HOPS-1', summary: 'Late medication on Ward B', priority: 'High' }],
+      recurringPatterns: [{ category: 'medication', count: 3, keys: ['HOPS-1', 'HOPS-2', 'HOPS-3'] }],
+    },
+    trends: { weeks: [{ week: '7 Dec', medication: 3 }], categories: ['medication'] },
+    qiActions: [{ key: 'HOPS-20', summary: 'QI action: review medication (3 in 30 days)', status: 'To Do' }],
+  });
+  assert.match(report.title, /HOPS, last 30 days/);
+  assert.match(report.text, /HOPS-20/);
+  assert.equal(report.text.includes('Oral medication administered'), false);
 });
 
 test('adfToText flattens Atlassian Document Format', () => {
@@ -229,7 +286,15 @@ test('manifest wires short function keys, read-only MCP, and the skill tools', (
   assert.equal(manifest.app.rovo, undefined);
   assert.equal(manifest.app.runtime.name, 'nodejs26.x');
   assert.equal(manifest.permissions.external, undefined);
-  for (const scope of ['read:jira-work', 'write:jira-work', 'read:graph:issue:jira', 'read:graph:user:atlassian']) {
+  for (const scope of [
+    'read:jira-work',
+    'write:jira-work',
+    'read:graph:issue:jira',
+    'read:graph:user:atlassian',
+    'read:space:confluence',
+    'read:page:confluence',
+    'write:page:confluence',
+  ]) {
     assert.ok(manifest.permissions.scopes.includes(scope), scope);
   }
 
@@ -245,19 +310,27 @@ test('manifest wires short function keys, read-only MCP, and the skill tools', (
   const mcpTools = manifest.modules['rovo:mcp'][0].tools;
   for (const tool of mcpTools) assert.ok(getActions.includes(tool), tool);
   assert.equal(mcpTools.includes('draft-qi-action'), false);
+  assert.equal(mcpTools.includes('record-safety-review'), false);
   assert.equal(mcpTools.includes('seed-incidents'), false);
   assert.equal(actions.some((action) => action.key === 'draft-qi-action' && action.actionVerb === 'CREATE'), true);
+  assert.equal(actions.some((action) => action.key === 'record-safety-review' && action.actionVerb === 'CREATE'), true);
 
   const agent = manifest.modules['rovo:agent'][0];
-  for (const key of [...getActions, 'draft-qi-action']) assert.ok(agent.actions.includes(key), key);
+  for (const key of [...getActions, 'draft-qi-action', 'record-safety-review']) assert.ok(agent.actions.includes(key), key);
   for (const starter of agent.conversationStarters) assert.ok(starter.length <= 85, starter);
   assert.ok(agent.name.length <= 30);
 
-  const skillTools = manifest.modules['rovo:skill'][0].dependencies.tools;
-  const skill = readFileSync(path.join(root, 'skills/clinical-incident-review/SKILL.md'), 'utf8');
-  const allowed = skill.match(/allowed-tools:\s*(.+)/)[1].trim().split(/\s+/);
-  assert.deepEqual(allowed, skillTools);
-  assert.equal(skill.match(/name:\s*(\S+)/)[1], 'clinical-incident-review');
+  for (const skillModule of manifest.modules['rovo:skill']) {
+    const skill = readFileSync(path.join(root, skillModule.source.dir, 'SKILL.md'), 'utf8');
+    const allowed = skill.match(/allowed-tools:\s*(.+)/)[1].trim().split(/\s+/);
+    assert.deepEqual(allowed, skillModule.dependencies.tools);
+    assert.equal(skill.match(/name:\s*(\S+)/)[1], skillModule.key);
+    const description = skill.match(/description:\s*(.+)/)[1].trim();
+    assert.ok(description.length >= 50, skillModule.key);
+    assert.ok(skillModule.key.length <= 55, skillModule.key);
+  }
+  const guided = readFileSync(path.join(root, 'skills/guided-safety-review/SKILL.md'), 'utf8');
+  assert.match(guided, /record-safety-review` only after/);
   assert.ok(existsSync(path.join(root, 'src/frontend/index.jsx')));
   assert.ok(existsSync(path.join(root, 'src/frontend/macro-config.jsx')));
 });

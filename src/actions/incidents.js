@@ -1,10 +1,24 @@
 import { accountIdFromContext, analysePatterns, publicError } from '../incidents.js';
-import { draftQiIssue, fetchIncidentDetails, fetchIncidents, readSafetyContext, seedSampleWard as createSampleWard } from '../jira.js';
+import {
+  createSafetyReport,
+  draftQiIssue,
+  fetchIncidentDetails,
+  fetchIncidents,
+  fetchOpenQiActions,
+  previewQiIssue,
+  readSafetyContext,
+  recordSafetyReview,
+  seedSampleWard as createSampleWard,
+} from '../jira.js';
 
 // Rovo sends declared inputs on the payload, sometimes nested under `inputs`.
 function inputsOf(payload = {}) {
   const nested = payload?.inputs && typeof payload.inputs === 'object' ? payload.inputs : {};
   return { ...nested, ...(payload || {}) };
+}
+
+function optedIn(value) {
+  return value === true || value === 'true' || value === 1;
 }
 
 export async function getClinicalIncidents(payload) {
@@ -46,9 +60,45 @@ export async function getSafetyContext(payload, context) {
 }
 
 export async function draftQiAction(payload) {
+  const { category, days, projectKey, allowDuplicate } = inputsOf(payload);
+  try {
+    return await draftQiIssue({ category, days, projectKey, allowDuplicate: optedIn(allowDuplicate) });
+  } catch (error) {
+    return { error: publicError(error) };
+  }
+}
+
+export async function previewQiAction(payload) {
   const { category, days, projectKey } = inputsOf(payload);
   try {
-    return await draftQiIssue({ category, days, projectKey });
+    return await previewQiIssue({ category, days, projectKey });
+  } catch (error) {
+    return { error: publicError(error) };
+  }
+}
+
+export async function recordReview(payload) {
+  const { issueKey, category, keys, factors, actions } = inputsOf(payload);
+  try {
+    return await recordSafetyReview({ issueKey, category, keys, factors, actions });
+  } catch (error) {
+    return { error: publicError(error) };
+  }
+}
+
+export async function publishSafetyReport(payload) {
+  const { days, projectKey, spaceKey, allowAnother } = inputsOf(payload);
+  try {
+    return await createSafetyReport({ days, projectKey, spaceKey, allowAnother: optedIn(allowAnother) });
+  } catch (error) {
+    return { error: publicError(error) };
+  }
+}
+
+export async function listQiActions(payload) {
+  const { projectKey } = inputsOf(payload);
+  try {
+    return { qiActions: await fetchOpenQiActions({ projectKey }) };
   } catch (error) {
     return { error: publicError(error) };
   }

@@ -37,7 +37,7 @@ const Config = () => {
       <Textfield
         id="project-key"
         value={projectKey}
-        placeholder="PSI"
+        placeholder="HOPS"
         onChange={(event) => setProjectKey(String(event?.target?.value ?? event ?? '').toUpperCase())}
       />
       <HelperMessage>Optional. Use the project where the sample ward was loaded.</HelperMessage>

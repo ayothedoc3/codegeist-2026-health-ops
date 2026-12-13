@@ -188,7 +188,7 @@ Agent name "Clinical Incident Reviewer" is 26 characters (maximum 30). MCP name 
 
 ### `app.rovo`, ready to paste
 
-Public docs require this block when `rovo:skill` or `rovo:mcp` is present, and deploys without it are blocked from 5 January 2027. Judging starts that day. CLI 16.1.0's schema rejects the property (`AppSchema.additionalProperties` is false and `rovo` is not defined). Leave it out until Ajv or `forge lint` accepts it, then add:
+Public docs (manifest reference, updated 4 Dec 2026) require this block when `rovo:skill` or `rovo:mcp` is present, and deploys without it are blocked from 5 January 2027. Judging starts that day. Rechecked 13 Dec 2026 against `@forge/manifest` 13.10.0: `AppSchema.additionalProperties` is false and the properties are `description`, `id`, `runtime`, `compatibility`, `access`, `licensing`, `features`, `connect`, `storage`, and `package`. `rovo` is not among them, so `npm run lint` rejects the block. Leave it out until that check accepts it, then add it under the existing `app:` key (keep `id` and `runtime`):
 
 ```yaml
 app:
@@ -201,7 +201,7 @@ app:
       - quality
 ```
 
-Checked lengths: tag 4 (max 8), description 66 (max 100), keyword characters 18 + 15 + 6 = 39 (max 50 combined). Skill name `clinical-incident-review` is 24 characters (the 5 Jan 2027 prefix rule wants 55 or fewer) and matches the directory name. `SKILL.md` `allowed-tools` must list every key in `dependencies.tools`.
+Checked lengths: tag 4 (max 8), description 66 (max 100), keyword characters 18 + 15 + 6 = 39 (max 50 combined). Skill names `clinical-incident-review` (24) and `guided-safety-review` (20) are under the 55-character limit and match their directory names. `SKILL.md` `allowed-tools` must list every key in `dependencies.tools`.
 
 Re-check `npm view @forge/cli version` at the start of implementation and again before the production deploy. Add the block on the first CLI that accepts it. An app deployed in December without the block keeps running for judges. A deploy that includes the block before the CLI accepts it cannot ship.
 

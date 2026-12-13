@@ -66,6 +66,15 @@ export function publicError(error) {
   return message || 'Something went wrong.';
 }
 
+// Resolvers expose accountId. Action handlers expose principal.accountId.
+// GET /rest/api/3/myself needs read:jira-user, which this app does not declare.
+export function accountIdFromContext(context) {
+  const direct = context?.principal?.accountId ?? context?.accountId;
+  const id = typeof direct === 'string' ? direct.trim() : '';
+  if (!id || id.length > 128 || !/^[A-Za-z0-9:_|.-]+$/.test(id)) return '';
+  return id;
+}
+
 export function presentIssue(issue) {
   const fields = issue?.fields || {};
   const labels = Array.isArray(fields.labels) ? fields.labels : [];

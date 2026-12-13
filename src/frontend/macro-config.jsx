@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, ButtonGroup, Heading, HelperMessage, Label, Stack, Text, Textfield } from '@forge/react';
+import ForgeReconciler, { Button, ButtonGroup, Heading, HelperMessage, Label, SectionMessage, Stack, Text, Textfield } from '@forge/react';
 import { view } from '@forge/bridge';
 
 const WINDOWS = ['7', '30', '90'];
@@ -8,6 +8,7 @@ const Config = () => {
   const [days, setDays] = useState('30');
   const [projectKey, setProjectKey] = useState('');
   const [ready, setReady] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     view.getContext().then((ctx) => {
@@ -40,7 +41,18 @@ const Config = () => {
         onChange={(event) => setProjectKey(String(event?.target?.value ?? event ?? '').toUpperCase())}
       />
       <HelperMessage>Optional. Use the project where the sample ward was loaded.</HelperMessage>
-      <Button appearance="primary" onClick={() => view.submit({ days, projectKey: projectKey.trim() })}>
+      {error ? <SectionMessage appearance="error">{error}</SectionMessage> : null}
+      <Button
+        appearance="primary"
+        onClick={async () => {
+          setError('');
+          try {
+            await view.submit({ config: { days, projectKey: projectKey.trim() } });
+          } catch (err) {
+            setError(err?.message || 'The brief settings were not saved.');
+          }
+        }}
+      >
         Save
       </Button>
     </Stack>

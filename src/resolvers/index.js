@@ -10,12 +10,12 @@ function rejected(result, fallback) {
   return null;
 }
 
-resolver.define('getDashboard', async ({ payload }) => {
+resolver.define('getDashboard', async ({ payload, context }) => {
   const params = { days: payload?.days, projectKey: payload?.projectKey };
   const list = await getClinicalIncidents(params);
   const failed = rejected(list, 'Jira search failed.');
   if (failed) return failed;
-  const graph = await getSafetyContext(params);
+  const graph = await getSafetyContext(params, context);
   const requested = typeof payload?.projectKey === 'string' ? payload.projectKey.trim() : '';
   return {
     ok: true,
@@ -43,8 +43,8 @@ resolver.define('getIssueContext', async ({ payload }) => {
   };
 });
 
-resolver.define('seedSampleWard', async ({ payload }) => {
-  const result = await seedSampleWard(payload || {});
+resolver.define('seedSampleWard', async ({ payload, context }) => {
+  const result = await seedSampleWard(payload || {}, context);
   const failed = rejected(result, 'Could not load the sample ward.');
   if (failed) {
     return {

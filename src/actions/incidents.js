@@ -1,4 +1,4 @@
-import { analysePatterns, publicError } from '../incidents.js';
+import { accountIdFromContext, analysePatterns, publicError } from '../incidents.js';
 import { draftQiIssue, fetchIncidentDetails, fetchIncidents, readSafetyContext, seedSampleWard as createSampleWard } from '../jira.js';
 
 // Rovo sends declared inputs on the payload, sometimes nested under `inputs`.
@@ -36,10 +36,10 @@ export async function getIncidentDetails(payload) {
   }
 }
 
-export async function getSafetyContext(payload) {
+export async function getSafetyContext(payload, context) {
   const { days, projectKey } = inputsOf(payload);
   try {
-    return await readSafetyContext({ days, projectKey });
+    return await readSafetyContext({ days, projectKey, accountId: accountIdFromContext(context) });
   } catch (error) {
     return { available: false, reason: publicError(error) };
   }
@@ -54,10 +54,10 @@ export async function draftQiAction(payload) {
   }
 }
 
-export async function seedSampleWard(payload) {
+export async function seedSampleWard(payload, context) {
   const { projectKey } = inputsOf(payload);
   try {
-    return await createSampleWard({ projectKey });
+    return await createSampleWard({ projectKey, accountId: accountIdFromContext(context) });
   } catch (error) {
     return { error: publicError(error) };
   }

@@ -272,7 +272,7 @@ Requirements for the set:
 
 The seeder:
 
-1. Reads the current user from `GET /rest/api/3/myself`.
+1. Reads the current user's account id from the Forge invocation context. Resolvers expose `context.accountId`. Actions expose `context.principal.accountId`. `GET /rest/api/3/myself` is not used, because that route needs `read:jira-user`.
 2. Requires a project key from the desk.
 3. Searches `labels = "health-ops-sample"` in that project.
 4. Creates only rows whose summary is not already present.
@@ -319,7 +319,7 @@ Handlers catch Jira and graph errors and return `{ error: message }`. They do no
 
 Required path (milestone M7):
 
-1. `GET /rest/api/3/myself` → `accountId`.
+1. Account id from the Forge invocation context, the same source the seeder uses.
 2. User ARI: `ari:cloud:identity::user/{accountId}`.
 3. Curated query `atlassianUserAssignedJiraWorkItems(userId, first: 25)` via `api.asUser().requestTeamworkGraph`. Request `id`, `title` or `key` as the schema allows, and `status.name`.
 4. Intersect the result with the clinical-incident keys already loaded for the desk.
@@ -337,7 +337,7 @@ If built, `graph:connector` in CLI 16.1.0 requires `key`, `name`, `icons.light`,
 
 ## Permissions and products
 
-- `read:jira-work` for search, myself, and project createmeta.
+- `read:jira-work` for search and project createmeta.
 - `write:jira-work` for sample issues, the QI issue, and issue links.
 - Graph scopes only as the query docs require.
 - No egress. No `@forge/llm` and no remote model.

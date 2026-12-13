@@ -12,6 +12,7 @@ import {
   overlapKeys,
   presentIssue,
   projectKeyFromIssueKey,
+  accountIdFromContext,
   publicError,
   safeProjectKey,
   textToAdf,
@@ -65,16 +66,6 @@ export async function fetchIncidents(params = {}) {
   const jql = buildIncidentJql(params);
   const issues = await searchJql(jql, ['summary', 'status', 'priority', 'labels', 'created']);
   return { jql, count: issues.length, incidents: issues.map(presentIssue) };
-}
-
-async function getMyself() {
-  const response = await api.asUser().requestJira(route`/rest/api/3/myself`);
-  if (!response.ok) {
-    throw new Error(`Could not read the current Jira user (HTTP ${response.status}).`);
-  }
-  const data = await response.json();
-  if (!data.accountId) throw new Error('Jira did not return an account id for the current user.');
-  return { accountId: data.accountId };
 }
 
 function issueTypesFrom(data) {
@@ -173,16 +164,19 @@ async function moveTowardsStatus(issueKey, statusName) {
   return { moved: false };
 }
 
-export async function seedSampleWard({ projectKey } = {}) {
+export async function seedSampleWard({ projectKey, accountId } = {}) {
   const pk = safeProjectKey(projectKey);
   if (!pk) return { error: 'Enter a project key such as PSI before loading the sample ward.' };
+  const assigneeId = accountIdFromContext({ accountId });
+  if (!assigneeId) {
+    return { error: 'The current user account id was not available, so the sample ward was not loaded.' };
+  }
   const issueType = await resolveIssueType(pk);
   if (!issueType) {
     return {
       error: 'This project has no usable issue type. Create a Task type, or pick a project that has one. No issues were created.',
     };
   }
-  const { accountId } = await getMyself();
   const existing = await searchJql(`project = "${pk}" AND labels = "${SAMPLE_LABEL}" ORDER BY created DESC`, ['summary']);
   const seen = new Set(existing.map((issue) => issue.fields?.summary));
   const created = [];
@@ -200,7 +194,7 @@ export async function seedSampleWard({ projectKey } = {}) {
         description: textToAdf(row.description),
         issuetype: { id: issueType.id },
         labels: [...new Set([...row.labels, INCIDENT_LABEL, SAMPLE_LABEL])],
-        assignee: { accountId },
+        assignee: { accountId: assigneeId },
         priority: { name: row.priority },
       });
       created.push({ key: data.key, summary: row.summary });
@@ -301,7 +295,10 @@ async function keysForIssueIds(ids) {
 export async function readSafetyContext(params = {}) {
   try {
     const { incidents } = await fetchIncidents(params);
-    const { accountId } = await getMyself();
+    const accountId = accountIdFromContext({ accountId: params.accountId });
+    if (!accountId) {
+      return { available: false, reason: 'The current user account id was not available.' };
+    }
     const response = await api.asUser().requestTeamworkGraph(ASSIGNED_QUERY, {
       userId: `ari:cloud:identity::user/${accountId}`,
     });

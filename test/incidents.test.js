@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import {
+  accountIdFromContext,
   adfToText,
   analysePatterns,
   buildIncidentJql,
@@ -200,6 +201,21 @@ test('Teamwork Graph helpers return unavailable without throwing', () => {
   assert.equal(assigned.assigned[0].key, null);
   assert.equal(idInJql(['10001', 'drop-me']), 'id in (10001)');
   assert.equal(idInJql(['nope']), null);
+});
+
+test('account id comes from invocation context, not a caller-supplied field', () => {
+  assert.equal(accountIdFromContext({ accountId: '5b10ac8d82e05b22cc7d4ef5' }), '5b10ac8d82e05b22cc7d4ef5');
+  assert.equal(
+    accountIdFromContext({ principal: { accountId: '712020:1234abcd-1234-1234-1234-123456789abc' } }),
+    '712020:1234abcd-1234-1234-1234-123456789abc',
+  );
+  assert.equal(accountIdFromContext({ accountId: 'not an id' }), '');
+  assert.equal(accountIdFromContext({}), '');
+
+  const jira = readFileSync(path.join(root, 'src/jira.js'), 'utf8');
+  assert.equal(jira.includes('/rest/api/3/myself'), false);
+  const config = readFileSync(path.join(root, 'src/frontend/macro-config.jsx'), 'utf8');
+  assert.match(config, /view\.submit\(\{\s*config:\s*\{\s*days,\s*projectKey:\s*projectKey\.trim\(\)\s*\}\s*\}\)/);
 });
 
 test('prompt forbids identifiers and drafts a QI action only when asked', () => {

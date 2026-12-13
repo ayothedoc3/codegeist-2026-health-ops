@@ -1,4 +1,21 @@
-import Resolver from '@forge/resolver';
+import resolverModule from '@forge/resolver';
+
+// @forge/resolver is CommonJS and sets exports.default = Resolver. Under Node's
+// ESM/CJS interop (and the Forge Node bundler) the default import is the whole
+// module.exports object, so "new Resolver()" threw "is not a constructor".
+// Unwrap .default until the class is found; accept a direct class export too.
+function resolveResolverClass(mod) {
+  let current = mod;
+  for (let depth = 0; depth < 3 && typeof current !== 'function'; depth += 1) {
+    current = current?.default;
+  }
+  if (typeof current !== 'function') {
+    throw new Error('Could not find the Resolver class in @forge/resolver.');
+  }
+  return current;
+}
+
+export const Resolver = resolveResolverClass(resolverModule);
 import { draftQiAction, getClinicalIncidents, getIncidentDetails, getSafetyContext, seedSampleWard } from '../actions/incidents.js';
 import { analysePatterns, buildIssueContextView, clampDays, safeProjectKey } from '../incidents.js';
 

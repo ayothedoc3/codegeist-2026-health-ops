@@ -2,7 +2,7 @@
 
 Health Ops prepares the weekly patient-safety huddle for quality leads who already log clinical incidents as Jira issues. It counts the last 7, 30, or 90 days, flags any category that has happened three or more times, drafts a quality-improvement issue from the keys and counts, and puts the same brief on the Confluence page where the huddle meets.
 
-Built by **Ayokunle Ademola-John, MD, MPH** ([Ayothedoc](https://ayothedoc.com), GitHub `ayothedoc3`) for [Codegeist 2026](https://codegeist2026.devpost.com), category **Apps for Specialized Industries** (healthcare).
+Built by **Ayokunle Ademola-John** ([Ayothedoc](https://ayothedoc.com), GitHub `ayothedoc3`) for [Codegeist 2026](https://codegeist2026.devpost.com), category **Apps for Specialized Industries** (healthcare).
 
 The app reports operational patterns. It does not diagnose, score patients, or recommend treatment. The sample ward is synthetic. There are no patient names, record numbers, or dates of birth in the repo.
 
@@ -29,13 +29,15 @@ Health Ops does that preparation inside Jira and Confluence. The decision it sup
 
 ## Interface
 
-These are layout mocks of the first UI Kit screens. They predate the confirm step, the trend chart, and the safety-report button. They are not a capture of a logged-in Atlassian site. The live screens appear after the next `forge deploy`.
+Captures from the production deployment on Jira and Confluence, using the synthetic sample ward.
 
-![Safety desk mock: medication pattern, open high-priority count, and draft button](docs/images/safety-desk.png)
+![Safety desk: recurring medication pattern, open high-priority count, and draft QI action](docs/images/live-safety-desk.jpg)
 
-![Issue context mock: recurring medication pattern and sibling keys](docs/images/issue-context.png)
+![Weekly trend by clinical category (UI Kit StackBarChart)](docs/images/live-weekly-trend.jpg)
 
-![Confluence huddle brief mock with the same counts](docs/images/huddle-brief.png)
+![Jira issue context panel: recurrence status and linked QI actions](docs/images/live-issue-context.jpg)
+
+![Confluence Safety huddle brief macro with the same counts](docs/images/live-confluence-macro.jpg)
 
 ## Architecture
 

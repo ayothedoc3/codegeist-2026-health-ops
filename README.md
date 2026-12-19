@@ -2,7 +2,7 @@
 
 Health Ops prepares the weekly patient-safety huddle for quality leads who already log clinical incidents as Jira issues. It counts the last 7, 30, or 90 days, flags any category that has happened three or more times, drafts a quality-improvement issue from the keys and counts, and puts the same brief on the Confluence page where the huddle meets.
 
-Built by **Ayokunle Ademola-John** ([Ayothedoc](https://ayothedoc.com), GitHub `ayothedoc3`) for [Codegeist 2026](https://codegeist2026.devpost.com), category **Apps for Specialized Industries** (healthcare).
+Built by **Ayokunle Ademola-John, MD, MPH** ([Ayothedoc](https://ayothedoc.com), GitHub `ayothedoc3`) for [Codegeist 2026](https://codegeist2026.devpost.com), category **Apps for Specialized Industries** (healthcare).
 
 The app reports operational patterns. It does not diagnose, score patients, or recommend treatment. The sample ward is synthetic. There are no patient names, record numbers, or dates of birth in the repo.
 

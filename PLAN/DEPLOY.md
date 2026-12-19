@@ -2,6 +2,10 @@
 
 The owner runs these steps. The coding agent does not have an Atlassian account. Nothing below asks you to paste a token into the repo, the README, or the Devpost text.
 
+Checked on 13 Dec 2026 with `@forge/cli` 16.1.0 and again against `@forge/manifest` 13.10.0. `app.rovo` is **omitted** because `AppSchema` still rejects it (`additionalProperties` is false and `rovo` is not a property). The block to paste later is in [SPEC.md](SPEC.md). Add it only after `npm run lint` accepts it, and before any deploy on or after 5 January 2027.
+
+Scopes in this build are `read:jira-work`, `write:jira-work`, `read:graph:issue:jira`, `read:graph:user:atlassian`, `read:space:confluence`, `read:page:confluence`, and `write:page:confluence`. The graph pair is for `atlassianUserAssignedJiraWorkItems`. The Confluence trio looks up a space, finds an existing report page, and creates the page as the current user. After pulling this build, run `forge install --upgrade` for Jira and again for Confluence before `forge deploy`, or **Create safety report** returns 403. The stretch connector (milestone M8) is not in this build. The desk reads the curated query instead.
+
 The app is **Health Ops** in `https://github.com/ayothedoc3/codegeist-2026-health-ops`. GitHub identity: `ayothedoc3`.
 
 ## 1. Machine
@@ -69,7 +73,7 @@ forge register
 
 Forge writes `app.id` into `manifest.yml`. Commit and push that change. The id is public app metadata.
 
-If the manifest still has an `app.rovo` block and register or deploy reports an unknown property, remove that block, deploy, and add it back when `forge lint` accepts it. The exact block is in [SPEC.md](SPEC.md). Check `npm view @forge/cli version` first. A newer CLI may already accept it.
+`app.rovo` is not in the manifest. Before this command, run `npm view @forge/cli version`. If it is newer than 16.1.0, run `npm run lint`. If that stays green after you paste the `app.rovo` block from [SPEC.md](SPEC.md), keep the block and deploy with it. If register or deploy reports an unknown property, remove the block and deploy without it. Judging starts 5 January 2027, the day the public docs say the block becomes mandatory, so check again before the production deploy.
 
 ## 7. Deploy to development
 
@@ -113,9 +117,9 @@ You should see at least one recurring medication pattern and an open high-priori
 
 - Desk: change 7 / 30 / 90 days. Draft a QI action from the medication card. Open the new issue. The description has keys and counts.
 - Open a sample incident. The **Incident pattern** context lists sibling keys.
-- Confluence: create a page, insert **Safety huddle brief**.
-- Rovo Chat: ask "Are there recurring incident patterns we should investigate?" The reply cites issue keys.
-- If you added a Teamwork Graph connector in the stretch milestone, create the connection in Atlassian Administration using the register name only. There is no API key. Then use **Publish brief** on the desk.
+- Confluence: create a page, insert **Safety huddle brief**. It defaults to the last 30 days across projects you can view. Edit the macro to choose 7, 30, or 90 days and an optional project key. Jira and Confluence must be on the same site. If the macro cannot call Jira, it shows that error and the Jira desk remains the system of record.
+- Rovo Chat: ask "Are there recurring incident patterns we should investigate?" The reply cites issue keys. The agent name is **Clinical Incident Reviewer**.
+- On the desk, **Assigned to you in Teamwork Graph** lists overlap keys, says the query returned no assigned work, or says the query was unavailable. A graph failure leaves the counts and the table in place. There is no connector and no API key.
 
 `forge lint` should pass while you are logged in.
 

@@ -55,7 +55,7 @@ Forge UI Kit and resolvers for the desk, the issue context, and the Confluence m
 ## Challenges
 
 - Keeping the privacy boundary inside the product. The QI issue is built from keys and counts. Incident narratives stay on the original issues. The sample set has no names, record numbers, or dates of birth.
-- `app.rovo` is required by the Forge docs from 5 January 2027, and the schema inside Forge CLI 16.1.0 rejects it. The app ships without that block until a CLI release accepts it, with the exact block ready to add. Judging starts the day the field becomes mandatory, so this has to be rechecked before the production deploy.
+- `app.rovo` is required by the Forge docs from 5 January 2027, and the schema inside Forge CLI 16.1.0 rejects it. Rechecked 13 Dec 2026: still rejected, so the shipped manifest omits the block. The exact block is in `PLAN/SPEC.md`. Recheck `npm view @forge/cli version` before the production deploy. Judging starts the day the field becomes mandatory.
 - Teamwork Graph curated queries are the supported path for a new app. Raw Cypher is not available. The desk still shows incident counts when the graph query returns nothing.
 - A status check that looked for the substring "done" also matched "Abandoned". The rule is now an exact status name.
 - The same submission can win one grand prize and one bonus prize. Health Ops enters all three bonuses so it is eligible wherever the panel places it.

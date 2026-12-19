@@ -2,6 +2,8 @@
 
 Under five minutes. Record on the production install, after **Load sample ward**, so the first frame is a working desk. Speak in plain sentences. No copyrighted music. On-screen title for the first few seconds: "Health Ops. Synthetic ward data."
 
+A shorter cut, about three minutes, with a shot list is in [SUBMISSION/DEMO_SCRIPT.md](../SUBMISSION/DEMO_SCRIPT.md). Use either. Both stay under five minutes and open on the working desk.
+
 The owner is Ayokunle Ademola-John, MD, MPH. One sentence of credential is enough. The product is the subject.
 
 | Time | On screen | Say |

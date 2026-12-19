@@ -1,144 +1,122 @@
-# Health Ops: Atlassian Codegeist 2026
+# Health Ops
 
-A **Forge app for healthcare quality-improvement and patient-safety teams** that track clinical
-incidents in Jira. It adds:
+Health Ops prepares the weekly patient-safety huddle for quality leads who already log clinical incidents as Jira issues. It counts the last 7, 30, or 90 days, flags any category that has happened three or more times, drafts a quality-improvement issue from the keys and counts, and puts the same brief on the Confluence page where the huddle meets.
 
-- a **Jira global page dashboard** of clinical incidents (totals, open, open high-priority, recurring patterns);
-- a **Rovo agent, "Clinical Incident Reviewer"**, that summarises incidents and flags patterns;
-- a reusable **Rovo skill** (`clinical-incident-review`) describing how to run an incident review;
-- **MCP tools** (`rovo:mcp`) so Rovo Studio agents and third-party MCP clients can query incidents.
+Built by **Ayokunle Ademola-John, MD, MPH** ([Ayothedoc](https://ayothedoc.com), GitHub `ayothedoc3`) for [Codegeist 2026](https://codegeist2026.devpost.com), category **Apps for Specialized Industries** (healthcare).
 
-Built by **Ayokunle Ademola-John, MD, MPH**, founder of [Ayothedoc](https://ayothedoc.com)
-(healthcare AI consulting and implementation, including African markets).
+The app reports operational patterns. It does not diagnose, score patients, or recommend treatment. The sample ward is synthetic. There are no patient names, record numbers, or dates of birth in the repo.
 
-- **Hackathon:** [Codegeist 2026: Build with context. Ship with confidence.](https://codegeist2026.devpost.com)
-- **Deadline:** **Tuesday 22 December 2026, 22:00 Vilnius time (EET)** = 22 Dec 2026, 12:00 pm Pacific
-- **Prize pool:** USD 120,000
-- **Target category:** *Apps for Specialized Industries* (explicitly names healthcare)
-- **Bonus prizes targeted:** *Best Agents - Rovo/Assignable agents* (`rovo:agent` + `rovo:skill`) and
-  *Best app with Atlassian MCP* (`rovo:mcp`)
-- **Repo visibility:** private for now. Codegeist does **not** require a public code repo (judges install
-  the app via a Forge installation link), but you can make it public if you want to share it.
+## Why it matters
 
-> **Data note:** use synthetic incident data only (see `sample-data/incidents.csv`). Do not put real
-> patient information into Jira for this demo.
+Medication errors, falls, documentation gaps, infection-control misses, equipment faults, and communication failures are easy to file and slow to review. The signal that a process is failing is repetition. Quality teams still export the list and recount it before the huddle, so the meeting starts with arithmetic.
 
-## Concept
+Health Ops does that preparation inside Jira and Confluence. The decision it supports is which process to review this week.
 
-Hospitals and clinics log incidents (medication errors, falls, documentation gaps, infection-control
-issues) but reviewing them is slow: quality teams export lists, read each ticket and look for repeats
-by hand. **Health Ops** brings that review into Jira and Rovo:
+## What you can do
 
-1. Incidents are Jira issues labelled `clinical-incident`, plus a category label
-   (`medication`, `falls`, `documentation`, `infection-control`, `equipment`, `communication`).
-2. The **dashboard** (Apps → Health Ops) shows counts and highlights categories with 3+ incidents.
-3. The **Rovo agent** answers questions such as "Summarise clinical incidents from the last 30 days"
-   or "Are there recurring patterns?" using three read-only actions.
-4. The same actions are exposed as **MCP tools** for custom agents.
+1. Open **Jira → Apps → Health Ops**.
+2. Enter a project key and click **Load sample ward**. The app creates ten synthetic issues, labelled `clinical-incident` and `health-ops-sample`, and assigns them to you. Running it again skips summaries that already exist.
+3. Read **Total**, **Open**, and **Open high priority**. A category with 3 or more incidents is a recurring card. The sample ward has a medication card and an open high-priority count that is lower than the total.
+4. Read the **Trend** chart (incidents per week by category) and the priority chart. A blank project key means every project you can view. The field says so before you refresh.
+5. Click **Draft QI action**. A confirm step shows the title, the description, and the linked keys before anything is created. If an open QI issue already has the labels `health-ops-qi` and the category, the step offers to open that issue instead. After you create one, the desk reloads the totals, the table, and the open QI list.
+6. Open a sample incident. The panel title stays **Incident pattern**. The body names the issue, for example `HOPS-1 is one of 4 medication incidents in the last 30 days`, and the related keys sit on the left. Any other issue gets a short explanation of the label, not an error.
+7. In Rovo Chat, ask the **Clinical Incident Reviewer** to walk through a root-cause review of the medication pattern. The guided skill uses the London Protocol factor groups. It writes a comment only after you confirm the factors and the actions. **Health Ops MCP** still exposes only the four read tools. Creating a QI issue and writing a review comment stay off MCP.
+8. On the desk, **Create safety report** lists the Confluence spaces you can view. A space whose key or name matches quality, safety, QS, ITO, or IT Operations is selected, with earlier matches preferred. Otherwise the first space is selected. The page has the period summary, patterns, high-priority items, the trend table, and open QI actions. A page with the same title is opened instead of duplicated. A missing space is named in the error, and the desk stays on the incident counts.
+9. In Confluence, insert **Safety huddle brief**. It shows the same counts for the last 30 days. Edit the macro to choose 7, 30, or 90 days and an optional project key. Jira and Confluence need to be on the same site.
+10. **Assigned to you in Teamwork Graph** shows which of your assigned Jira work items are clinical incidents in the window. If the query is unavailable, the counts and the table stay.
 
-Guardrails in the agent prompt and skill: only report data returned by the tools, never include patient
-identifiers, and frame findings as operational quality-improvement observations, not clinical judgements.
+`app.rovo` is still omitted. Rechecked 13 Dec 2026 against `@forge/manifest` 13.10.0: `AppSchema` sets `additionalProperties` to false and does not define `rovo`. The block to paste when `npm run lint` accepts it is in [PLAN/SPEC.md](PLAN/SPEC.md). Add it before any deploy on or after 5 January 2027.
 
-### Alternative concepts (if you want to pivot)
+## Interface
 
-- **Referral / care-coordination tracker** for clinics and NGOs (Jira Service Management requests).
-- **Clinical protocol / guideline assistant** in Confluence (Rovo agent answers from approved pages).
-- **Health-tech product compliance tracker** (regulatory tasks, audit readiness) for healthtech startups.
-- **Outbreak / public-health incident desk** for ministries of health and African market programmes.
+These are layout mocks of the first UI Kit screens. They predate the confirm step, the trend chart, and the safety-report button. They are not a capture of a logged-in Atlassian site. The live screens appear after the next `forge deploy`.
 
-## How it meets the main technology requirement
+![Safety desk mock: medication pattern, open high-priority count, and draft button](docs/images/safety-desk.png)
 
-The app is built entirely on **Atlassian Forge** (`manifest.yml` declares Forge modules) and integrates
-with **Jira** (global page, Jira REST search via `@forge/api` as the current user) and **Rovo**
-(`rovo:agent`, `rovo:skill`, `rovo:mcp`, `action`).
+![Issue context mock: recurring medication pattern and sibling keys](docs/images/issue-context.png)
 
-## Project structure
+![Confluence huddle brief mock with the same counts](docs/images/huddle-brief.png)
 
-```text
-.
-├── manifest.yml                          # Forge app manifest (modules, permissions, runtime, app.rovo)
-├── src/
-│   ├── incidents.js                      # JQL builder, Jira search (enhanced /search/jql), pattern analysis
-│   ├── actions/incidents.js              # Rovo action handlers (get incidents / patterns / details)
-│   ├── resolvers/index.js                # Resolver for the dashboard UI
-│   └── frontend/index.jsx                # UI Kit dashboard (Jira global page)
-├── resources/prompts/
-│   └── clinical-incident-reviewer.txt    # Rovo agent prompt (loaded as a manifest resource)
-├── skills/clinical-incident-review/
-│   └── SKILL.md                          # Rovo skill instructions
-├── sample-data/incidents.csv             # Synthetic incidents to import into Jira
-├── test/incidents.test.js                # Unit tests (npm test)
-├── .gitignore
-└── LICENSE                               # MIT
+## Architecture
+
+UI Kit, `render: native`. One resolver serves the Jira desk, the issue context, and the Confluence macro. Pattern detection is ordinary code. Rovo is the language layer. There is no Forge LLM module and no external fetch.
+
+| Piece | Where |
+| --- | --- |
+| JQL, closed-status rule, recurrence, QI text, graph overlap | `src/incidents.js` |
+| Sample ward rows, shared with the CSV | `src/sample-catalog.js` and `sample-data/incidents.csv` |
+| Jira search, issue create, Teamwork Graph query | `src/jira.js` |
+| Rovo action handlers | `src/actions/incidents.js` |
+| UI resolver (`getDashboard`, `getIssueContext`, `seedSampleWard`, `previewQiAction`, `draftQiAction`, `listSpaces`, `createSafetyReport`) | `src/resolvers/index.js` |
+| Desk, issue context, huddle brief, QI confirm, trends | `src/frontend/` |
+| Agent prompt and skills | `resources/prompts/clinical-incident-reviewer.txt`, `skills/clinical-incident-review/SKILL.md`, `skills/guided-safety-review/SKILL.md` |
+
+Jira is the system of record. The app does not store incident text in Forge storage.
+
+Search uses `POST /rest/api/3/search/jql` as the current user and follows `nextPageToken`. A status is closed only when its name is exactly Done, Closed, Resolved, Canceled, or Cancelled, so Abandoned stays open. High priority is Highest, High, or Critical. A project key is accepted only when it matches `^[A-Z][A-Z0-9_]{0,20}$`.
+
+The Teamwork Graph call is the curated field `atlassianUserAssignedJiraWorkItems` with `first: 25`, via `api.asUser().requestTeamworkGraph`. The operation is named `ayothedoc_assignedWorkItems` and that same name is passed as `operationName`. The selection is `id`, `key`, `summary`, and `status.name`. `JiraWorkItem` has no `title` field, and requesting it rejects the whole query. The client sets `X-Query-Context` from the Forge runtime context. A missing key is resolved from the issue id in the ARI with a Jira search, then intersected with the incident keys. A non-OK response, or a GraphQL error with no connection, becomes `{ available: false, reason }` and does not clear the desk.
+
+The stretch `graph:connector` (plan milestone M8) is not in this build. The curated read is the Teamwork Graph path, and it does not need an admin connection or an API key.
+
+## Scopes and products
+
+Install on **Jira** and **Confluence** on the same site.
+
+| Scope | Why |
+| --- | --- |
+| `read:jira-work` | Search incidents and read project issue types |
+| `write:jira-work` | Sample issues, the QI issue, Relates links, and the review comment |
+| `read:graph:issue:jira` | The curated query returns Jira work items |
+| `read:graph:user:atlassian` | The query starts from the current user |
+| `read:space:confluence` | List current spaces for the report dropdown, and turn the chosen key into a space id (`GET /wiki/api/v2/spaces`) |
+| `read:page:confluence` | Find a report page with the same title so a second click can open it |
+| `write:page:confluence` | Create the safety report as you (`POST /wiki/api/v2/pages`) |
+
+The graph scopes are the ones named on [Teamwork Graph scopes](https://developer.atlassian.com/platform/teamwork-graph/scopes/) for `atlassianUserAssignedJiraWorkItems`. A missing graph scope comes back empty rather than as an error. The Confluence scopes are the v2 scopes for those three calls. The page is created as the current user, so Confluence still checks that person's permission to create a page in the space.
+
+This build adds the three Confluence scopes. After you pull it, run `forge install --upgrade` once for Jira and once for Confluence, then `forge deploy`. The upgrade consent screen is what grants the new scopes. A deploy without the upgrade leaves **Create safety report** returning HTTP 403.
+
+## Run it
+
+Node.js 20 or newer. Full click path, API token, developer site, production sharing link: **[PLAN/DEPLOY.md](PLAN/DEPLOY.md)**.
+
+```bash
+npm install
+npm test
+npm run lint
+npm install -g @forge/cli
+forge login
+forge register          # writes app.id; commit that id
+forge deploy
+forge install           # once for Jira, once for Confluence
 ```
 
-## Setup (Forge CLI)
+`npm run lint` checks `manifest.yml` with Ajv against the schema shipped in `@forge/manifest`, using a temporary app id in memory only. It also parses the UI and the resolver. `forge lint` still needs the owner: without `app.id` it stops at "Register your app", and with an id it requires `forge login`.
 
-From the [Codegeist resources page](https://codegeist2026.devpost.com/resources):
+`forge tunnel` is the UI loop after the app is installed. It was not run here.
 
-1. **Node.js 20+**: `node --version`
-2. **Install the Forge CLI**: `npm install -g @forge/cli` then `forge --version` (16.1.0 is current)
-3. **Atlassian account + API token**: create one at
-   [id.atlassian.com API tokens](https://id.atlassian.com/manage-profile/security/api-tokens), then `forge login`
-   (enter your Atlassian email and paste the token).
-4. **Free developer site**: `forge site provision` (free pre-configured site with Jira, Confluence,
-   JSM, Rovo Enterprise and demo data, valid 90 days).
-5. **Install dependencies**: `npm install`
-6. **Register the app** (adds `app.id` to `manifest.yml`): `forge register`
-7. **Deploy**: `forge deploy` (development), and `forge deploy -e production` before sharing with judges.
-8. **Install on your site**: `forge install --demo-site` (or `forge install` and pick the site/product Jira).
-9. **Seed demo data**: in Jira, import `sample-data/incidents.csv` (or create issues with the label
-   `clinical-incident` and a category label).
-10. Open Jira → **Apps** → *Health Ops - Clinical Incident Dashboard*, and open **Rovo Chat** to talk to
-    *Clinical Incident Reviewer*.
+Before the production deploy, run `npm view @forge/cli version`. If that CLI accepts `app.rovo`, paste the block from [PLAN/SPEC.md](PLAN/SPEC.md) and run `npm run lint` again.
 
-Local iteration: `forge tunnel`.
-After changing permissions: `forge install --upgrade`.
+Judges install from a production sharing link:
 
-### Sharing with judges (installation link)
+```bash
+forge deploy -e production
+```
 
-Follow [Distribute your apps → Start sharing your app](https://developer.atlassian.com/platform/forge/distribute-your-apps/#start-sharing-your-app):
-deploy to **production** (`forge deploy -e production`), enable **Sharing** under *Distribution* in the
-developer console, and copy the installation link. Judges install from that link, so the app must be
-deployed to production.
+Then enable sharing in the [developer console](https://developer.atlassian.com/console/) ([steps](https://developer.atlassian.com/platform/forge/distribute-your-apps/#start-sharing-your-app)) and paste the link into the Devpost form. Tell judges to open **Apps → Health Ops** and click **Load sample ward**.
 
-## Hackathon requirements checklist
+Demo narration: [PLAN/DEMO_SCRIPT.md](PLAN/DEMO_SCRIPT.md) (about five minutes) and [SUBMISSION/DEMO_SCRIPT.md](SUBMISSION/DEMO_SCRIPT.md) (about three minutes). Devpost draft: [PLAN/DEVPOST_SUBMISSION.md](PLAN/DEVPOST_SUBMISSION.md) and [SUBMISSION/DEVPOST.md](SUBMISSION/DEVPOST.md). Owner checklist: [SUBMISSION/CHECKLIST.md](SUBMISSION/CHECKLIST.md).
 
-From the [official rules](https://codegeist2026.devpost.com/rules):
+## Tests
 
-- [ ] **Register** on Devpost ("Join Hackathon" on codegeist2026.devpost.com).
-- [ ] **Sign up for a free Atlassian Cloud Developer License** / developer site (`forge site provision`).
-- [ ] **Build on Atlassian Forge** and integrate with at least one Atlassian product/capability
-      (Jira, Confluence, JSM, Bitbucket, Teamwork Graph, Rovo). *(This scaffold: Jira + Rovo.)*
-- [ ] Choose a category: **Apps for Specialized Industries** (healthcare).
-- [ ] Bonus: **Best Agents** (`rovo:agent`, `rovo:skill`), **Best app with Atlassian MCP** (`rovo:mcp`).
-- [ ] **Demo video < 5 minutes**, publicly on **YouTube**, showing the app working.
-- [ ] **Installation link** for judges + configuration/testing instructions.
-- [ ] **Text description** of features and functionality.
-- [ ] **Explain how the project meets the main technology requirement** (Forge).
-- [ ] Select category and bonus prizes, with any bonus-prize write-up.
-- [ ] App installable in the judges' environment and runs consistently.
+`npm test` covers JQL, unsafe project keys, the day clamp, Abandoned versus exact closed names, the recurrence threshold, the QI text and the open-QI query, weekly trend buckets, the review comment and the report text, the sample catalog, the issue-context view model, the graph overlap and unavailable result, the prompt rules, the resolver load, and the manifest (function keys of 23 characters or fewer, MCP limited to GET actions, `draft-qi-action` and `record-safety-review` absent from MCP).
 
-**Judging criteria (equally weighted):** Technological Implementation, Design, Potential Impact,
-Innovation/Idea, Presentation.
+Anything that calls Jira or Teamwork Graph is checked on the developer site after install. There is no Atlassian account in this environment.
 
-### Manifest notes
+## Privacy
 
-- Runtime is `nodejs26.x` (recommended by Atlassian as of the 7 Dec 2026 changelog; needs Forge CLI ≥ 16.1.0).
-- `app.id` is added by `forge register`.
-- `app.rovo` (tag / description / keywords) is included because **from 5 January 2027** apps that define
-  `rovo:skill` or `rovo:mcp` must declare it. The manifest schema bundled with Forge CLI 16.1.0 on the box
-  still flags it as an unknown property, so if `forge deploy` complains, remove the `app.rovo` block
-  (it only becomes mandatory on 5 Jan 2027, after the 22 Dec deadline) or upgrade the CLI.
-
-## Roadmap
-
-- [ ] `forge register`, deploy, install on the developer site; verify dashboard and Rovo agent.
-- [ ] Seed synthetic incidents; refine category labels.
-- [ ] Add a "draft QI action" feature (create a follow-up Jira task for a recurring pattern).
-- [ ] Optional: Confluence integration (link incident reviews to QI meeting notes).
-- [ ] Optional: Teamwork Graph bonus (connect incident data into the graph).
-- [ ] Production deploy + installation link; record demo video.
+Sample and generated text is synthetic operational language. The QI issue is built from keys and counts. Logs and error strings omit descriptions and replace account ARIs. Do not import real patient information.
 
 ## Licence
 

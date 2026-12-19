@@ -188,7 +188,7 @@ Agent name "Clinical Incident Reviewer" is 26 characters (maximum 30). MCP name 
 
 ### `app.rovo`, ready to paste
 
-Public docs require this block when `rovo:skill` or `rovo:mcp` is present, and deploys without it are blocked from 5 January 2027. Judging starts that day. CLI 16.1.0's schema rejects the property (`AppSchema.additionalProperties` is false and `rovo` is not defined). Leave it out until Ajv or `forge lint` accepts it, then add:
+Public docs (manifest reference, updated 4 Dec 2026) require this block when `rovo:skill` or `rovo:mcp` is present, and deploys without it are blocked from 5 January 2027. Judging starts that day. Rechecked 13 Dec 2026 against `@forge/manifest` 13.10.0: `AppSchema.additionalProperties` is false and the properties are `description`, `id`, `runtime`, `compatibility`, `access`, `licensing`, `features`, `connect`, `storage`, and `package`. `rovo` is not among them, so `npm run lint` rejects the block. Leave it out until that check accepts it, then add it under the existing `app:` key (keep `id` and `runtime`):
 
 ```yaml
 app:
@@ -201,7 +201,7 @@ app:
       - quality
 ```
 
-Checked lengths: tag 4 (max 8), description 66 (max 100), keyword characters 18 + 15 + 6 = 39 (max 50 combined). Skill name `clinical-incident-review` is 24 characters (the 5 Jan 2027 prefix rule wants 55 or fewer) and matches the directory name. `SKILL.md` `allowed-tools` must list every key in `dependencies.tools`.
+Checked lengths: tag 4 (max 8), description 66 (max 100), keyword characters 18 + 15 + 6 = 39 (max 50 combined). Skill names `clinical-incident-review` (24) and `guided-safety-review` (20) are under the 55-character limit and match their directory names. `SKILL.md` `allowed-tools` must list every key in `dependencies.tools`.
 
 Re-check `npm view @forge/cli version` at the start of implementation and again before the production deploy. Add the block on the first CLI that accepts it. An app deployed in December without the block keeps running for judges. A deploy that includes the block before the CLI accepts it cannot ship.
 
@@ -272,7 +272,7 @@ Requirements for the set:
 
 The seeder:
 
-1. Reads the current user from `GET /rest/api/3/myself`.
+1. Reads the current user's account id from the Forge invocation context. Resolvers expose `context.accountId`. Actions expose `context.principal.accountId`. `GET /rest/api/3/myself` is not used, because that route needs `read:jira-user`.
 2. Requires a project key from the desk.
 3. Searches `labels = "health-ops-sample"` in that project.
 4. Creates only rows whose summary is not already present.
@@ -319,9 +319,9 @@ Handlers catch Jira and graph errors and return `{ error: message }`. They do no
 
 Required path (milestone M7):
 
-1. `GET /rest/api/3/myself` → `accountId`.
+1. Account id from the Forge invocation context, the same source the seeder uses.
 2. User ARI: `ari:cloud:identity::user/{accountId}`.
-3. Curated query `atlassianUserAssignedJiraWorkItems(userId, first: 25)` via `api.asUser().requestTeamworkGraph`. Request `id`, `title` or `key` as the schema allows, and `status.name`.
+3. Curated query `atlassianUserAssignedJiraWorkItems(userId, first: 25)` via `api.asUser().requestTeamworkGraph`. Name the operation `ayothedoc_assignedWorkItems` in the query and pass that string as the `operationName` argument. The required shape is `[company]_[operation]`, company at least 3 characters, operation at least 4, total at most 100. `@forge/api` puts `operationName` on the JSON body and sets `X-Query-Context` from the runtime context ARI. Request `id`, `key`, `summary`, and `status.name`. `JiraWorkItem` has no `title` field. A live call on 13 Dec 2026 failed with `FieldUndefined@[atlassianUserAssignedJiraWorkItems/edges/node/title]`, then with the operation-name rule when the query was named `healthOpsAssignedWork` (no underscore). Object fields: [Jira work item](https://developer.atlassian.com/platform/teamwork-graph/api-reference/object-types/JiraWorkItem/).
 4. Intersect the result with the clinical-incident keys already loaded for the desk.
 5. Show "Assigned to you in Teamwork Graph" with the overlap count and the keys.
 
@@ -337,7 +337,7 @@ If built, `graph:connector` in CLI 16.1.0 requires `key`, `name`, `icons.light`,
 
 ## Permissions and products
 
-- `read:jira-work` for search, myself, and project createmeta.
+- `read:jira-work` for search and project createmeta.
 - `write:jira-work` for sample issues, the QI issue, and issue links.
 - Graph scopes only as the query docs require.
 - No egress. No `@forge/llm` and no remote model.
